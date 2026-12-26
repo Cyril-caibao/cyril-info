@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07111f">
+<meta name="color-scheme" content="dark">
+<title>CyrilInfo · 网络拓扑与漏洞评估</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b2233'/%3E%3Cpath d='M8 35h12l5-16 11 29 8-21 5 8h9' fill='none' stroke='%235eead4' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>/*__STYLE__*/</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= 顶栏 ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M1.8 13.2h3.6l2.1-6.4 3.8 11 2.9-8 1.9 3.4h5.9" stroke="#5eead4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19.6" cy="6.2" r="1.7" fill="#38bdf8"/><circle cx="19.6" cy="17.9" r="1.4" fill="#2dd4bf" opacity=".75"/></svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">CyrilInfo</div>
+        <div class="brand-sub">网络拓扑 · 流量观测 · 漏洞评估</div>
+      </div>
+    </div>
+    <div class="topbar-divider"></div>
+    <div class="project-wrap">
+      <button class="project-btn" id="projectBtn" title="项目与拓扑模板">
+        <svg class="proj-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.4h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span class="proj-text"><span class="proj-label">当前拓扑</span><span class="proj-name" id="projectNameLabel">加载中…</span></span>
+        <svg class="proj-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="project-menu" id="projectMenu" hidden>
+        <div class="pm-rename"><label for="projNameInput">项目名</label><input id="projNameInput" class="inp" maxlength="28" placeholder="拓扑项目名称"></div>
+        <div class="pm-section-label">拓扑模板</div>
+        <button class="pm-item" data-template="campus">
+          <span class="pm-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="4" width="6" height="6" rx="1.5"/><rect x="15" y="14" width="6" height="6" rx="1.5"/><path d="M9 12h3v-5h3M12 12v5h3"/></svg></span>
+          <span class="pm-main"><span class="pm-title">总部园区 · 核心业务网</span><span class="pm-desc">边界防护 / 服务器区 / 混合云灾备</span></span>
+          <span class="pm-side">13 节点</span>
+        </button>
+        <button class="pm-item" data-template="ecommerce">
+          <span class="pm-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l-1.5 11h-13z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></svg></span>
+          <span class="pm-main"><span class="pm-title">电商双活数据中心</span><span class="pm-desc">双活接入 / 主从数据库 / 对象存储</span></span>
+          <span class="pm-side">11 节点</span>
+        </button>
+        <button class="pm-item" data-template="classic">
+          <span class="pm-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 9h3M12 12h5"/></svg></span>
+          <span class="pm-main"><span class="pm-title">经典企业网络 · 白底图示</span><span class="pm-desc">DMZ / 内网 / 运维分区 · 18 种系统与权限</span></span>
+          <span class="pm-side">18 节点</span>
+        </button>
+        <button class="pm-item" data-template="blank">
+          <span class="pm-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 3"/><path d="M12 8v8M8 12h8"/></svg></span>
+          <span class="pm-main"><span class="pm-title">新建空白画布</span><span class="pm-desc">从零开始绘制，自行添加节点与分区</span></span>
+          <span class="pm-side">空白</span>
+        </button>
+        <div class="pm-divider"></div>
+        <div class="pm-actions">
+          <button class="pm-action" id="pmImport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>导入项目</button>
+          <button class="pm-action" id="pmExport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M4 20h16"/></svg>导出项目</button>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="topbar-right">
+      <div class="sim-control" id="simControl">
+        <span class="live-dot"></span>
+        <span class="sim-label">流量仿真</span>
+        <select id="modeSelect" title="切换流量仿真场景">
+          <option value="normal">平稳运行</option>
+          <option value="peak">业务高峰</option>
+          <option value="attack">DDoS 攻击</option>
+          <option value="outage">链路故障</option>
+        </select>
+      </div>
+      <button class="icon-btn blank-btn" id="blankCanvasBtn" title="新建空白画布" aria-label="新建空白画布">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3.5" stroke-dasharray="3.2 3.2"/><path d="M12 8v8M8 12h8"/></svg>
+        <span class="btn-label">空白画布</span>
+      </button>
+      <button class="icon-btn theme-btn" id="themeBtn" title="切换白色主题" aria-label="切换白色主题" aria-pressed="false">
+        <svg class="theme-ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M18.7 5.3l-1.5 1.5M6.8 17.2l-1.5 1.5"/></svg>
+        <svg class="theme-ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 14.2A8.2 8.2 0 0 1 9.8 3.8a8.4 8.4 0 1 0 10.4 10.4z"/></svg>
+      </button>
+      <button class="icon-btn" id="pauseBtn" title="暂停 / 继续流量仿真">
+        <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>
+      </button>
+      <button class="primary-btn" id="openReportBtn" title="生成漏洞评估报告">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>
+        <span class="btn-label">生成评估报告</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= 工作区 ================= -->
+  <main class="workspace">
+
+    <!-- 左侧：节点图标库 -->
+    <aside class="library" id="library">
+      <div class="lib-head">
+        <div>
+          <h2><span class="title-glyph"></span>节点图标库</h2>
+          <p>拖入画布，或点击快速添加</p>
+        </div>
+        <span class="lib-count" id="libCount">12</span>
+      </div>
+      <div class="lib-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input id="libSearch" type="search" placeholder="搜索图标，如 防火墙 / 数据库" autocomplete="off" spellcheck="false">
+        <button class="clear-search" id="clearSearchBtn" hidden title="清空搜索"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="lib-style" id="libStyle">
+        <div class="style-seg" id="libStyleSwitch" role="group" aria-label="图标风格">
+          <button type="button" class="style-btn active" data-lib-style="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17"/></svg>暗色线框</button>
+          <button type="button" class="style-btn" data-lib-style="classic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="12" rx="2"/><path d="M3.5 10h17" stroke-dasharray="2.5 2.5"/><path d="M8 20h8M12 16v4"/></svg>白底图示</button>
+        </div>
+        <div class="lib-motion-row" id="libMotionRow" hidden>
+          <span class="ls-label">图示预览</span>
+          <div class="motion-seg" id="libMotionSwitch" role="group" aria-label="白底图示动效预览">
+            <button type="button" class="motion-btn active" data-lib-motion="auto" title="静态终端与动态设备混合">混合</button>
+            <button type="button" class="motion-btn" data-lib-motion="static" title="全部静态展示">静态</button>
+            <button type="button" class="motion-btn" data-lib-motion="dynamic" title="全部开启动效">动态</button>
+          </div>
+        </div>
+      </div>
+      <div class="zone-bar" id="zoneBar">
+        <div class="zb-head"><span class="zb-title">分区图层</span><button type="button" class="zb-blank" id="blankCanvasBarBtn" title="新建空白画布">＋ 空白画布</button></div>
+        <div class="zb-chips" id="zoneChips" aria-label="添加分区"></div>
+        <div class="zb-hint">点击添加分区，拖拽标题移动，右下角缩放</div>
+      </div>
+      <div class="cat-tabs" id="catTabs">
+        <button class="cat-tab active" data-cat="all">全部</button>
+        <button class="cat-tab" data-cat="network">网络</button>
+        <button class="cat-tab" data-cat="security">安全</button>
+        <button class="cat-tab" data-cat="compute">计算</button>
+        <button class="cat-tab" data-cat="data">数据</button>
+        <button class="cat-tab" data-cat="endpoint">终端</button>
+        <button class="cat-tab" data-cat="cloud">云</button>
+        <button class="cat-tab" data-cat="custom">自定义</button>
+      </div>
+      <div class="lib-scroll" id="libScroll">
+        <div class="lib-grid" id="libGrid"></div>
+      </div>
+      <div class="lib-foot">
+        <button class="custom-promo" id="customPromoBtn" title="上传自定义图标">
+          <span class="cp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.6" cy="9.6" r="1.6"/><path d="m4 17 5-4.5 3.4 3 3.1-2.6L20 17"/></svg></span>
+          <span class="cp-main"><span class="cp-title">自定义图标</span><span class="cp-desc">上传 SVG / PNG / GIF · 支持动态效果</span></span>
+          <span class="cp-plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 中间：动态拓扑画布 + 右侧检查器 -->
+    <section class="stage">
+      <div class="canvas" id="canvas">
+
+        <div class="world" id="world">
+          <div class="zones-layer" id="zonesLayer" aria-label="网络分区图层"></div>
+          <svg class="links-layer" id="linksSvg" aria-hidden="true"><g id="linksRoot"></g></svg>
+          <div class="nodes-layer" id="nodesLayer"></div>
+        </div>
+
+        <!-- 顶部 KPI -->
+        <div class="kpi-strip" id="kpiStrip">
+          <div class="kpi-card" style="--kc:var(--cyan)">
+            <div class="kpi-label"><span class="dot"></span>实时总吞吐</div>
+            <div class="kpi-value"><b id="kpiTotal">0.00</b><small id="kpiTotalUnit">Gbps</small></div>
+            <div class="kpi-sub"><span class="trend flat" id="kpiDelta">0.0%</span> 较上一周期</div>
+          </div>
+          <div class="kpi-card" style="--kc:var(--teal)">
+            <div class="kpi-label"><span class="dot"></span>活跃链路</div>
+            <div class="kpi-value"><b id="kpiLinks">0</b><small id="kpiLinksTotal">/ 0</small></div>
+            <div class="kpi-sub"><span id="kpiAvgUtil">平均利用率 0%</span></div>
+          </div>
+          <div class="kpi-card" style="--kc:var(--blue)">
+            <div class="kpi-label"><span class="dot"></span>平均时延</div>
+            <div class="kpi-value"><b id="kpiLatency">0.0</b><small>ms</small></div>
+            <div class="kpi-sub"><span id="kpiLoss">丢包率 0.00%</span></div>
+          </div>
+          <div class="kpi-card" style="--kc:var(--rose)">
+            <div class="kpi-label"><span class="dot"></span>待处置漏洞</div>
+            <div class="kpi-value"><b id="kpiVulns">0</b><small>项</small></div>
+            <div class="kpi-sub"><span id="kpiCrit">严重 0 · 高危 0</span></div>
+          </div>
+        </div>
+
+        <!-- 画布工具 -->
+        <div class="canvas-tools" id="canvasTools">
+          <button class="tool-btn active" data-tool="select" data-tip="选择 / 移动 (V)" aria-label="选择工具">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l6.5 17 2.5-6.8L20.8 11z"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="link" data-tip="连线模式 (L)" aria-label="连线工具">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
+          </button>
+          <span class="tool-sep"></span>
+          <button class="tool-btn" id="autoLayoutBtn" data-tip="自动整理布局" aria-label="自动整理布局">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M7 7.2 10.7 16M17 7.2 13.3 16M7.2 6h9.6"/></svg>
+          </button>
+          <button class="tool-btn" id="fitViewBtn" data-tip="适应画布 (F)" aria-label="适应画布">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H4a1 1 0 0 0-1 1v4M16 3h4a1 1 0 0 1 1 1v4M8 21H4a1 1 0 0 1-1-1v-4M16 21h4a1 1 0 0 0 1-1v-4"/></svg>
+          </button>
+          <span class="tool-sep"></span>
+          <button class="tool-btn danger" id="deleteSelBtn" data-tip="删除选中 (Delete)" aria-label="删除选中" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l.8 13h9.4l.8-13M10 11v5M14 11v5"/></svg>
+          </button>
+        </div>
+
+        <div class="mode-banner" id="modeBanner" hidden></div>
+        <div class="link-mode-hint" id="linkHint" hidden></div>
+
+        <!-- 缩放控制 -->
+        <div class="zoom-dock">
+          <button id="zoomOutBtn" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+          <span class="zoom-val" id="zoomValue" title="点击恢复 100%">100%</span>
+          <button id="zoomInBtn" title="放大" aria-label="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          <span class="tool-sep"></span>
+          <button id="fitBtn2" title="适应画布" aria-label="适应画布"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H4a1 1 0 0 0-1 1v4M16 3h4a1 1 0 0 1 1 1v4M8 21H4a1 1 0 0 1-1-1v-4M16 21h4a1 1 0 0 0 1-1v-4"/></svg></button>
+        </div>
+        <div class="canvas-hint"><span class="kbd">拖拽空白</span> 平移 <span class="kbd">滚轮 / 双指</span> 缩放 <span class="kbd">拖拽节点</span> 移动</div>
+        <div class="legend">
+          <span><i class="lg-low"></i>低负载</span>
+          <span><i class="lg-mid"></i>中负载</span>
+          <span><i class="lg-high"></i>高负载</span>
+          <span><i class="lg-hot"></i>拥塞 / 攻击</span>
+          <span><i class="lg-down"></i>链路中断</span>
+        </div>
+
+        <!-- 空状态 -->
+        <div class="empty-state" id="emptyState" hidden>
+          <div class="es-card">
+            <div class="es-art">
+              <svg viewBox="0 0 120 100" fill="none">
+                <path d="M28 58 C42 32 76 32 92 54" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="4 5" opacity=".55" style="animation:dashMove 2.2s linear infinite"/>
+                <path d="M28 58 C44 78 76 78 92 54" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4 5" opacity=".45" style="animation:dashMove 2.8s linear infinite"/>
+                <circle cx="24" cy="58" r="12" fill="#0c2338" stroke="#2dd4bf" stroke-width="1.6"/>
+                <circle cx="24" cy="58" r="4" fill="#5eead4"/>
+                <circle cx="92" cy="52" r="13" fill="#12213a" stroke="#60a5fa" stroke-width="1.6"/>
+                <path d="M86 52h12M92 46v12" stroke="#93c5fd" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="61" cy="24" r="7" fill="#13253e" stroke="#a78bfa" stroke-width="1.5"/>
+                <circle cx="61" cy="24" r="2.4" fill="#c4b5fd"/>
+                <circle cx="62" cy="80" r="6" fill="#102a2c" stroke="#2dd4bf" stroke-width="1.5"/>
+              </svg>
+            </div>
+            <h3>开始绘制你的网络拓扑</h3>
+            <p>从「节点库」添加节点，或先放置 DMZ、内网等分区；点击「连线」连接节点。选中目标可配置系统档案与权限、自动匹配历史漏洞并生成评估报告。</p>
+            <div class="es-actions">
+              <button class="primary-btn" id="emptyAddBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>添加第一个节点</button>
+              <button class="ghost-btn" id="emptyDemoBtn">载入示例拓扑</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 移动端底部操作 -->
+        <div class="mobile-dock">
+          <button id="mobileLibBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>节点库</button>
+          <button id="mobileMonitorBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg>监控</button>
+        </div>
+      </div>
+
+      <!-- 右侧检查器 -->
+      <aside class="inspector" id="inspector"></aside>
+      <div class="drawer-backdrop" id="drawerBackdrop"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= 自定义图标弹窗 ================= -->
+<div class="modal-overlay" id="customIconModal" hidden>
+  <div class="modal custom-modal" role="dialog" aria-modal="true" aria-labelledby="customModalTitle">
+    <div class="modal-head">
+      <div class="mh-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.6" cy="9.6" r="1.6"/><path d="m4 17 5-4.5 3.4 3 3.1-2.6L20 17"/></svg></div>
+      <div class="mh-text"><h3 id="customModalTitle">自定义动态图标</h3><p>上传图片作为节点图标，并叠加流动光效与呼吸动画</p></div>
+      <button class="modal-close" data-close-modal="customIconModal" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="modal-body custom-body">
+      <div class="custom-left">
+        <div class="preview-stage" id="customPreviewStage"></div>
+        <div class="preview-caption"><i></i>实时动态预览</div>
+        <button class="custom-upload" id="customUploadBtn" type="button" draggable="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+          <span id="customUploadText">选择图标图片</span>
+        </button>
+        <input type="file" id="customIconFile" accept="image/svg+xml,image/png,image/jpeg,image/webp,image/gif" hidden>
+      </div>
+      <div class="custom-right">
+        <div class="field">
+          <label for="customNameInput">图标名称 <span class="opt">最多 16 字</span></label>
+          <input id="customNameInput" type="text" maxlength="16" placeholder="例如：自研网关 / 业务中台" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="customCategoryInput">所属分类 <span class="opt">用于图标库筛选</span></label>
+          <select id="customCategoryInput">
+            <option value="network">网络设备</option>
+            <option value="security">安全设备</option>
+            <option value="compute">计算服务</option>
+            <option value="data">数据存储</option>
+            <option value="endpoint">终端</option>
+            <option value="cloud">云服务</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>动态效果 <span class="opt">图标将保持持续动画</span></label>
+          <div class="anim-options" id="customAnimOptions">
+            <button class="anim-opt active" data-anim="pulse" type="button">脉冲呼吸</button>
+            <button class="anim-opt" data-anim="ring" type="button">流光环绕</button>
+            <button class="anim-opt" data-anim="scan" type="button">扫描光束</button>
+            <button class="anim-opt" data-anim="float" type="button">悬浮漂浮</button>
+            <button class="anim-opt" data-anim="spin" type="button">匀速旋转</button>
+            <button class="anim-opt" data-anim="none" type="button">静态展示</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>主题色 <span class="opt">用于节点光晕与链路氛围</span></label>
+          <div class="color-swatches" id="customColorSwatches"></div>
+        </div>
+        <p class="form-hint">支持 SVG、透明底 PNG、JPG、WebP 与动态 GIF；建议 256×256 像素以内，单文件不超过 1.5 MB。动图本身会原样播放，上述动效将叠加在图标上。</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="foot-left">图标保存在本机，可随时再次使用</span>
+      <button class="ghost-btn" data-close-modal="customIconModal">取消</button>
+      <button class="primary-btn" id="saveCustomIconBtn">保存并加入图标库</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 漏洞记录弹窗 ================= -->
+<div class="modal-overlay" id="findingModal" hidden>
+  <div class="modal finding-modal" role="dialog" aria-modal="true" aria-labelledby="findingModalTitle">
+    <div class="modal-head">
+      <div class="mh-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M12 8v5M12 16h.01"/></svg></div>
+      <div class="mh-text"><h3 id="findingModalTitle">新增漏洞记录</h3><p id="findingModalSub">记录漏洞信息并关联 PoC / 验证材料</p></div>
+      <button class="modal-close" data-close-modal="findingModal" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="fmTitle">漏洞名称 <span class="opt">必填</span></label>
+        <input id="fmTitle" type="text" maxlength="120" placeholder="例如：Apache Log4j2 JNDI 远程代码执行漏洞" autocomplete="off">
+      </div>
+      <div class="field-row three">
+        <div class="field"><label for="fmSeverity">严重程度</label><select id="fmSeverity"><option value="critical">严重</option><option value="high">高危</option><option value="medium" selected>中危</option><option value="low">低危</option><option value="info">信息</option></select></div>
+        <div class="field"><label for="fmCvss">CVSS 评分</label><input id="fmCvss" type="number" min="0" max="10" step="0.1" inputmode="decimal" placeholder="0.0–10.0"></div>
+        <div class="field"><label for="fmStatus">处置状态</label><select id="fmStatus"><option value="待验证">待验证</option><option value="待修复">待修复</option><option value="修复中">修复中</option><option value="已修复">已修复</option><option value="风险接受">风险接受</option></select></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="fmCve">CVE / 漏洞编号 <span class="opt">选填</span></label><input id="fmCve" type="text" maxlength="60" placeholder="如 CVE-2021-44228" autocomplete="off"></div>
+        <div class="field"><label for="fmComponent">影响组件 / 版本 <span class="opt">选填</span></label><input id="fmComponent" type="text" maxlength="80" placeholder="如 Apache Log4j2 2.14.1" autocomplete="off"></div>
+      </div>
+      <div class="field"><label for="fmDesc">漏洞描述 <span class="opt">留空将由报告自动成稿</span></label><textarea id="fmDesc" placeholder="说明漏洞成因、触发条件与影响范围；留空时报告会按资产与标题自动生成描述。"></textarea></div>
+      <div class="field"><label for="fmEvidence">验证证据 / 复现结果 <span class="opt">留空将自动生成说明</span></label><textarea id="fmEvidence" placeholder="记录请求响应、版本指纹、命令回显或复测结论，报告会原样引用。"></textarea></div>
+      <div class="field"><label for="fmImpact">影响分析 <span class="opt">选填，留空自动生成</span></label><textarea id="fmImpact" placeholder="描述可能造成的业务、数据与合规影响。"></textarea></div>
+      <div class="field"><label for="fmRecommendation">修复建议 <span class="opt">留空将按漏洞类型自动生成</span></label><textarea id="fmRecommendation" placeholder="给出升级、配置加固、临时缓解与复测建议。"></textarea></div>
+      <div class="field" style="margin-bottom:2px">
+        <label>PoC / 验证材料 <span class="opt">支持多文件，单文件 ≤ 10 MB</span></label>
+        <div class="poc-manager">
+          <div class="poc-manager-list" id="fmPocList"></div>
+          <button class="poc-add-btn" id="fmAddPocBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>添加 PoC / 验证文件</button>
+          <input type="file" id="fmPocInput" multiple hidden>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="foot-left">PoC 仅作附件归档与报告引用，不在应用内执行</span>
+      <button class="ghost-btn" data-close-modal="findingModal">取消</button>
+      <button class="primary-btn" id="fmSaveBtn">保存漏洞记录</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 确认弹窗 ================= -->
+<div class="modal-overlay" id="confirmModal" hidden style="z-index:260">
+  <div class="modal confirm-modal" role="alertdialog" aria-modal="true">
+    <div class="confirm-body">
+      <h3 id="confirmTitle">确认操作</h3>
+      <p id="confirmMsg"></p>
+      <div class="confirm-warn" id="confirmWarn" hidden></div>
+    </div>
+    <div class="confirm-foot">
+      <button class="ghost-btn" id="confirmCancelBtn">取消</button>
+      <button class="primary-btn" id="confirmOkBtn">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 评估报告弹窗 ================= -->
+<div class="modal-overlay" id="reportModal" hidden>
+  <div class="report-modal" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+    <div class="report-topbar">
+      <div class="mh-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h6"/></svg></div>
+      <div class="mh-text">
+        <h3 id="reportModalTitle">漏洞评估报告 <span class="auto-tag">自动成稿</span></h3>
+        <p>根据目标资产、漏洞记录与 PoC 附件实时生成，可导出 HTML / Markdown 或打印为 PDF</p>
+      </div>
+      <button class="modal-close" data-close-modal="reportModal" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="report-body">
+      <div class="report-controls">
+        <div class="rc-block">
+          <div class="rc-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg>报告对象</div>
+          <select id="reportTargetSelect" class="inp rc-target-select"></select>
+          <div class="rc-target-meta"><i></i><span id="reportTargetMeta"></span></div>
+        </div>
+        <div class="rc-block">
+          <div class="rc-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>报告信息</div>
+          <div class="field"><label for="rfTitle">报告标题</label><input id="rfTitle" class="inp" maxlength="48" autocomplete="off"></div>
+          <div class="field-row">
+            <div class="field"><label for="rfUnit">所属单位</label><input id="rfUnit" class="inp" maxlength="30" autocomplete="off"></div>
+            <div class="field"><label for="rfAuditor">评估人员</label><input id="rfAuditor" class="inp" maxlength="24" autocomplete="off"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="rfLevel">保密级别</label><select id="rfLevel" class="inp"><option>内部</option><option selected>机密</option><option>绝密</option></select></div>
+            <div class="field"><label for="rfDate">评估日期</label><input id="rfDate" class="inp" maxlength="24" autocomplete="off"></div>
+          </div>
+          <div class="field" style="margin-bottom:0"><label for="rfId">报告编号</label><input id="rfId" class="inp mono" maxlength="32" autocomplete="off"></div>
+        </div>
+        <div class="rc-block">
+          <div class="rc-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>包含章节</div>
+          <div class="rc-checks" id="reportSections">
+            <label class="rc-check"><input type="checkbox" data-rsec="summary" checked><span>执行摘要与风险评级</span></label>
+            <label class="rc-check"><input type="checkbox" data-rsec="assets" checked><span>目标资产概况</span></label>
+            <label class="rc-check"><input type="checkbox" data-rsec="findings" checked><span>漏洞详情与验证证据</span></label>
+            <label class="rc-check"><input type="checkbox" data-rsec="roadmap" checked><span>修复优先级与路线图</span></label>
+            <label class="rc-check"><input type="checkbox" data-rsec="pocs" checked><span>PoC 附件清单（含 SHA-256）</span></label>
+            <label class="rc-check"><input type="checkbox" data-rsec="statement" checked><span>授权声明与签字栏</span></label>
+          </div>
+        </div>
+        <div class="rc-block">
+          <div class="rc-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="m13 7 4 4"/></svg>补充研判 / 处置意见</div>
+          <textarea id="reportExtra" class="inp" rows="3" maxlength="240" placeholder="选填。将插入执行摘要末尾，例如：建议本周内完成严重漏洞闭环，并针对边界资产开展横向排查。" style="height:72px;padding:8px 10px;line-height:1.6;resize:vertical"></textarea>
+        </div>
+        <div class="rc-exports">
+          <button class="primary-btn" id="exportPdfBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5M7 18H5a2 2 0 0 1-2-2v-4h18v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg>打印 / 导出 PDF</button>
+          <div class="rc-export-row">
+            <button class="ghost-btn" id="exportHtmlBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg>导出 HTML</button>
+            <button class="ghost-btn" id="exportMdBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>导出 Markdown</button>
+          </div>
+        </div>
+        <p class="rc-note">PDF 通过系统打印服务生成，选择「另存为 PDF」即可保存；HTML / Markdown 会保存到「下载/CyrilInfo」目录。报告内容来自本机记录与上传材料，请结合授权测试结果复核。</p>
+      </div>
+      <div class="report-preview" id="reportPreview">
+        <div class="report-preview-bar">
+          <div class="rpb-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>A4 报告实时预览</span></div>
+          <div class="rpb-right"><span class="rpb-page" id="rpbPage">CYRILINFO</span><span class="rpb-page" id="rpbCount">0 项漏洞</span></div>
+        </div>
+        <div class="report-preview-inner"><div id="reportPaperWrap"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 隐藏输入与提示 -->
+<input type="file" id="projectImportInput" accept=".json,application/json" hidden>
+<input type="file" id="quickPocInput" multiple hidden>
+<input type="file" id="attachPocInput" multiple hidden>
+<div class="toast-root" id="toastRoot"></div>
+<div id="bootOverlay">
+  <div class="boot-box">
+    <div class="boot-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M1.8 13.2h3.6l2.1-6.4 3.8 11 2.9-8 1.9 3.4h5.9" stroke="#5eead4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19.6" cy="6.2" r="1.7" fill="#38bdf8"/></svg></div>
+    <div class="boot-name">CyrilInfo</div>
+    <div class="boot-sub">正在初始化拓扑流量工作台…</div>
+    <div class="boot-bar"></div>
+  </div>
+</div>
+
+<script>
+/*__SCRIPT__*/
+</script>
+</body>
+</html>

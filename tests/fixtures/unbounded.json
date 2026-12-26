@@ -1,0 +1,106 @@
+{
+ "format": "cyrilinfo-project",
+ "version": 2,
+ "app": "CyrilInfo",
+ "exportedAt": "2026-12-26T11:20:00.000Z",
+ "projectName": "无边界画布验证",
+ "nodes": [
+  {
+   "id": "ub-1",
+   "type": "gateway",
+   "iconId": null,
+   "iconStyle": "classic",
+   "iconMotion": "auto",
+   "osId": "openwrt-19.07",
+   "privilege": "admin",
+   "customSnapshot": null,
+   "name": "负坐标出口网关",
+   "ip": "10.99.0.1",
+   "model": "负坐标出口网关",
+   "status": "online",
+   "tags": [],
+   "notes": "",
+   "x": -900,
+   "y": -650,
+   "findings": []
+  },
+  {
+   "id": "ub-2",
+   "type": "k8s",
+   "iconId": null,
+   "iconStyle": "classic",
+   "iconMotion": "auto",
+   "osId": "k8s-1.27",
+   "privilege": "admin",
+   "customSnapshot": null,
+   "name": "负坐标 K8s 集群",
+   "ip": "10.99.0.2",
+   "model": "负坐标 K8s 集群",
+   "status": "online",
+   "tags": [],
+   "notes": "",
+   "x": -450,
+   "y": -420,
+   "findings": []
+  },
+  {
+   "id": "ub-3",
+   "type": "nas",
+   "iconId": null,
+   "iconStyle": "classic",
+   "iconMotion": "auto",
+   "osId": "",
+   "privilege": "admin",
+   "customSnapshot": null,
+   "name": "负坐标 NAS 阵列",
+   "ip": "10.99.0.3",
+   "model": "负坐标 NAS 阵列",
+   "status": "online",
+   "tags": [],
+   "notes": "",
+   "x": -1100,
+   "y": -250,
+   "findings": []
+  }
+ ],
+ "links": [
+  {
+   "id": "ubl-1",
+   "from": "ub-1",
+   "to": "ub-2",
+   "name": "HTTPS 加密链路",
+   "protocol": "HTTPS",
+   "bandwidth": 1000,
+   "baseTraffic": 320,
+   "latency": 3
+  },
+  {
+   "id": "ubl-2",
+   "from": "ub-2",
+   "to": "ub-3",
+   "name": "NFS 存储链路",
+   "protocol": "NFS",
+   "bandwidth": 10000,
+   "baseTraffic": 600,
+   "latency": 1
+  }
+ ],
+ "zones": [
+  {
+   "id": "ubz-1",
+   "name": "负坐标分区（无边界测试）",
+   "type": "dmz",
+   "x": -1180,
+   "y": -760,
+   "w": 920,
+   "h": 680,
+   "notes": "位于世界坐标负数区域"
+  }
+ ],
+ "ui": {
+  "libStyle": "classic",
+  "libMotion": "auto",
+  "theme": "light"
+ },
+ "customIcons": []
+}

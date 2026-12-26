@@ -1,0 +1,4 @@
+Authorized test observation (APP-01)
+- Endpoint: GET /search?q=...
+- Boolean-based blind SQL injection confirmed in lab
+- Owner notified; remediation ticket opened
