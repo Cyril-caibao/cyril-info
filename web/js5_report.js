@@ -47,6 +47,11 @@ function reportZoneRows(m) {
   }));
   return m.isGlobal ? rows : rows.filter(r => r.nodes.length);
 }
+function zoneDomainReportText(z) {
+  if (!z || z.type !== 'domain') return '';
+  const d = String(z.domain || '').trim(), ip = String(z.ip || '').trim();
+  return `域名：${d || '未填写'} · IP：${ip || '未填写'}`;
+}
 function effectiveCvss(f) {
   const raw = f && f.cvss;
   if (raw !== '' && raw !== null && raw !== undefined) { const n = Number(raw); if (isFinite(n)) return clamp(n, 0, 10); }
@@ -323,7 +328,8 @@ function renderReportHTML(m) {
       return `<tr><td class="num">${i + 1}</td><td><b>${esc(n.name)}</b><br><span style="color:#5c6b80;font-family:'JetBrains Mono',Consolas,monospace;font-size:9.6px">${esc(n.ip || '未填写 IP')}</span></td><td>${esc(nodeTypeLabel(n))}<br><span style="color:#5c6b80;font-size:10px">${esc(n.model || '—')}</span></td><td>${findOsProfile(n.osId) ? esc(nodeSystemBadgeText(n)) : '—'}</td><td>${esc((n.tags || []).join('、') || '—')}</td><td><span class="rp-badge sev-${stCls}">${STATUS_LABEL[n.status] || '在线'}</span></td><td class="num">${meta.open.length}</td><td>${sevBadge}</td><td class="num">${meta.pocsCount}</td></tr>`;
     }).join('');
     const zRows = reportZoneRows(m);
-    const zoneHtml = zRows.length ? `<h3 class="rp-subhead">网络分区${m.isGlobal ? `（${zRows.length} 个）` : ''}</h3><div class="rp-table-wrap"><table class="rp-table rp-zone-table"><thead><tr><th>分区名称</th><th>分区类型</th><th>分区说明</th><th>包含资产</th></tr></thead><tbody>${zRows.map(r => `<tr><td><b>${esc(r.z.name)}</b></td><td>${esc(r.type.label)}</td><td>${esc(r.z.notes || r.type.desc)}</td><td>${esc(r.nodes.map(n => n.name).join('、') || '—')}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const hasDomainCol = zRows.some(r => r.z.type === 'domain');
+    const zoneHtml = zRows.length ? `<h3 class="rp-subhead">网络分区${m.isGlobal ? `（${zRows.length} 个）` : ''}</h3><div class="rp-table-wrap"><table class="rp-table rp-zone-table"><thead><tr><th>分区名称</th><th>分区类型</th>${hasDomainCol ? '<th>域名 / IP</th>' : ''}<th>分区说明</th><th>包含资产</th></tr></thead><tbody>${zRows.map(r => `<tr><td><b>${esc(r.z.name)}</b></td><td>${esc(r.type.label)}</td>${hasDomainCol ? `<td>${esc(zoneDomainReportText(r.z) || '—')}</td>` : ''}<td>${esc(r.z.notes || r.type.desc)}</td><td>${esc(r.nodes.map(n => n.name).join('、') || '—')}</td></tr>`).join('')}</tbody></table></div>` : '';
     const body = `${intro}${zoneHtml}<div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>#</th><th>资产（名称 / IP）</th><th>类型 / 型号</th><th>系统 · 权限</th><th>标签</th><th>状态</th><th>未闭环</th><th>最高等级</th><th>PoC</th></tr></thead><tbody>${rows}</tbody></table></div><p class="rp-note">注：漏洞统计仅将未处于「已修复 / 风险接受」状态的记录计入未闭环与风险评分；已闭环记录仍保留在漏洞详情中备查。分区仅用于拓扑分组与区域说明，不改变节点属性或链路。</p>`;
     addSec('assets', '目标资产概况', body);
   }
@@ -471,9 +477,10 @@ function renderReportMarkdown(m) {
     const zRows = reportZoneRows(m);
     if (zRows.length) {
       out.push(`### 网络分区${m.isGlobal ? `（${zRows.length} 个）` : ''}`); out.push('');
-      out.push(`| 分区名称 | 分区类型 | 分区说明 | 包含资产 |`);
-      out.push(`| --- | --- | --- | --- |`);
-      zRows.forEach(r => out.push(`| ${mdCell(r.z.name)} | ${mdCell(r.type.label)} | ${mdCell(r.z.notes || r.type.desc)} | ${mdCell(r.nodes.map(n => n.name).join('、') || '—')} |`));
+      const hasDomainCol = zRows.some(r => r.z.type === 'domain');
+      out.push(`| 分区名称 | 分区类型 |${hasDomainCol ? ' 域名 / IP |' : ''} 分区说明 | 包含资产 |`);
+      out.push(`| --- | --- |${hasDomainCol ? ' --- |' : ''} --- | --- |`);
+      zRows.forEach(r => out.push(`| ${mdCell(r.z.name)} | ${mdCell(r.type.label)} |${hasDomainCol ? ` ${mdCell(zoneDomainReportText(r.z) || '—')} |` : ''} ${mdCell(r.z.notes || r.type.desc)} | ${mdCell(r.nodes.map(n => n.name).join('、') || '—')} |`));
       out.push('');
     }
     out.push(`| # | 资产 | IP | 类型 / 型号 | 系统 · 权限 | 标签 | 状态 | 未闭环 | 最高等级 | PoC |`);

@@ -10,10 +10,11 @@ const ZONE_TYPES = {
   server:   { label: '核心服务器区',  short: '服务器', desc: '核心交换、虚拟化与关键业务服务器', color: '#a78bfa', w: 470, h: 330 },
   office:   { label: '办公终端区',    short: '办公',   desc: '办公 PC、笔记本与移动终端',        color: '#60a5fa', w: 480, h: 280 },
   ops:      { label: '运维管理区',    short: '运维',   desc: '堡垒机、监控、身份认证与运维平台', color: '#22d3ee', w: 460, h: 310 },
+  domain:   { label: '域分区',        short: '域',     desc: 'Active Directory 域、域控制器与域内主机', color: '#e879f9', w: 460, h: 320 },
   security: { label: '安全防护区',    short: '安全',   desc: 'WAF、IDS/IPS 与安全管理平台',      color: '#fb7185', w: 420, h: 290 },
   custom:   { label: '自定义分区',    short: '自定义', desc: '按业务或安全域自由划分',           color: '#94a3b8', w: 430, h: 300 }
 };
-const ZONE_ORDER = ['dmz', 'ext', 'intranet', 'server', 'office', 'ops', 'security', 'custom'];
+const ZONE_ORDER = ['dmz', 'ext', 'intranet', 'server', 'office', 'ops', 'domain', 'security', 'custom'];
 
 /* ---------- 权限级别（当前掌握的权限上下文） ---------- */
 const PRIVILEGES = [
@@ -21,8 +22,9 @@ const PRIVILEGES = [
   { id: 'guest',   label: '访客 / 低权限', short: '访客',     color: '#38bdf8', rank: 1, desc: '仅能访问公开服务或受限账号，需关注未认证远程面与本地提权面。' },
   { id: 'user',    label: '普通用户',     short: '用户',     color: '#34d399', rank: 2, desc: '拥有普通交互账号，可触发客户端、浏览器或本地提权漏洞。' },
   { id: 'service', label: '服务账号',     short: '服务账号', color: '#2dd4bf', rank: 3, desc: '应用/服务运行账号，可读取配置、密钥并访问本地服务。' },
-  { id: 'admin',   label: '管理员',       short: '管理员',   color: '#fbbf24', rank: 4, desc: '本地或域管理员，可读写系统配置、凭据与安全策略。' },
-  { id: 'root',    label: '系统 / root',  short: 'root',     color: '#fb7185', rank: 5, desc: '操作系统最高权限，可直接落地持久化与内核级操作。' },
+  { id: 'admin',   label: '管理员',       short: '管理员',   color: '#fbbf24', rank: 4, desc: '本地管理员，可读写本机系统配置、凭据与安全策略。' },
+  { id: 'domainadmin', label: '域管理员', short: '域管',     color: '#f97316', rank: 5, desc: 'Active Directory 域管理员权限，可管理域用户、组策略、域控与域内资源。' },
+  { id: 'root',    label: '系统 / root',  short: 'root',     color: '#fb7185', rank: 6, desc: '操作系统最高权限，可直接落地持久化与内核级操作。' },
   { id: 'network', label: '网络设备特权', short: '网络特权', color: '#a78bfa', rank: 4, desc: '网关、防火墙或交换机的配置/特权访问权限。' }
 ];
 const PRIV_MAP = Object.fromEntries(PRIVILEGES.map(p => [p.id, p]));
@@ -33,6 +35,7 @@ const PRIV_ICONS = {
   user: '<circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.7 3-6.4 7-6.4s7 2.7 7 6.4"/>',
   service: '<circle cx="12" cy="12" r="3"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/>',
   admin: '<circle cx="8" cy="15.2" r="3.6"/><path d="M10.6 12.6 19.5 3.7M15.4 7.8l2.6 2.6M12.8 10.4l2 2"/>',
+  domainadmin: '<path d="M12 3 18.5 5.7v4.8c0 4.6-2.6 7.9-6.5 9.8-3.9-1.9-6.5-5.2-6.5-9.8V5.7z"/><circle cx="10.2" cy="11" r="1.9"/><path d="M11.6 12.4 15.2 16M13.8 14.2l1.3-1.3"/>',
   root: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m7 9 3.6 3L7 15M12.6 15h4.6"/>',
   network: '<circle cx="12" cy="4.8" r="2.2"/><circle cx="5" cy="18.2" r="2.2"/><circle cx="19" cy="18.2" r="2.2"/><path d="M11 6.8 6 16.2M13 6.8l5 9.4M7.2 18.2h9.6"/>'
 };

@@ -138,65 +138,6 @@ function perfComputeSim(clock) {
   return { total, malicious, active };
 }
 
-/* 力导向布局：xs / ys 为 Float64Array（原地更新），edges 为 Uint32Array(2m) */
-function perfLayoutForceJS(n, xs, ys, edges) {
-  const k = Math.sqrt((1120 * 640) / n) * 0.56;
-  const dx = new Float64Array(n), dy = new Float64Array(n);
-  const m = edges.length >> 1;
-  for (let iter = 0; iter < 220; iter++) {
-    dx.fill(0); dy.fill(0);
-    for (let i = 0; i < n; i++) {
-      const xi = xs[i], yi = ys[i];
-      for (let j = i + 1; j < n; j++) {
-        let ddx = xi - xs[j], ddy = yi - ys[j];
-        let d = Math.hypot(ddx, ddy) || 0.01;
-        const f = (k * k) / d;
-        ddx /= d; ddy /= d;
-        dx[i] += ddx * f; dy[i] += ddy * f;
-        dx[j] -= ddx * f; dy[j] -= ddy * f;
-      }
-    }
-    for (let q = 0; q < m; q++) {
-      const a = edges[q * 2], b = edges[q * 2 + 1];
-      let ddx = xs[a] - xs[b], ddy = ys[a] - ys[b];
-      let d = Math.hypot(ddx, ddy) || 0.01;
-      const f = (d * d) / k * 0.9;
-      ddx /= d; ddy /= d;
-      dx[a] -= ddx * f; dy[a] -= ddy * f;
-      dx[b] += ddx * f; dy[b] += ddy * f;
-    }
-    const temp = Math.max(1.5, 44 * (1 - iter / 220));
-    for (let i = 0; i < n; i++) {
-      dx[i] -= xs[i] * 0.05; dy[i] -= ys[i] * 0.07;
-      const len = Math.hypot(dx[i], dy[i]) || 0.01;
-      const step = Math.min(len, temp);
-      xs[i] += (dx[i] / len) * step;
-      ys[i] += (dy[i] / len) * step;
-    }
-  }
-}
-
-function perfLayoutForce(n, xs, ys, edges) {
-  const m = edges.length >> 1;
-  const eng = perfEngine;
-  if (eng.ready && eng.layout && n >= 2 && n <= 512 && m <= 8192) {
-    try {
-      eng.layout.x.set(xs); eng.layout.y.set(ys); eng.layout.edges.set(edges);
-      const t0 = performance.now();
-      const it = eng.ex.cyril_layout_run(n, m);
-      const ms = performance.now() - t0;
-      if (it > 0) {
-        xs.set(eng.layout.x.subarray(0, n)); ys.set(eng.layout.y.subarray(0, n));
-        perfEngine.layoutCalls++; perfEngine.layoutMs = ms;
-        return { backend: 'rust-wasm', ms, iters: it };
-      }
-    } catch (e) { perfEngine.lastError = String(e && e.message ? e.message : e); }
-  }
-  const t0 = performance.now();
-  perfLayoutForceJS(n, xs, ys, edges);
-  return { backend: 'js', ms: performance.now() - t0, iters: 220 };
-}
-
 /* ---------- 纯函数：主线程局部更新与 Worker 后台生成共用同一份节点 / 链路模板 ---------- */
 function cyrilEscHTML(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -1057,7 +998,8 @@ function perfLinkDescriptors() {
   const sig = cyrilRouteLayoutSig(nm, arr0);
   if (!(perfState.routeSig === sig && perfState.routeGeoms && perfState.routeQuality)) {
     const eligible = cyrilRouteNeedsPure(nm, arr0);
-    const q = eligible ? (perfState.workerBroken ? 'full' : 'fast') : 'lite';
+    const straight = (typeof isStraightRoute === 'function' && isStraightRoute());
+    const q = eligible ? ((straight || perfState.workerBroken) ? 'full' : 'fast') : 'lite';
     perfRouteComputeCurrent(q, { mode: 'descriptors-' + q });
   } else {
     perfState.routeCacheHits = (perfState.routeCacheHits || 0) + 1;
@@ -1152,16 +1094,6 @@ function perfPatchNodes() {
   });
   perfScheduleVariantScan();
 }
-function perfApplyAllNodePositions() {
-  let ok = true;
-  state.nodes.forEach(n => {
-    const el = nodeEls.get(n.id);
-    if (!el) { ok = false; return; }
-    el.style.left = (n.x - 66).toFixed(1) + 'px';
-    el.style.top = (n.y - 37).toFixed(1) + 'px';
-  });
-  return ok;
-}
 function perfAddLink(link) {
   if (!perfIsDense() || perfState.linksPend) return false;
   if (linkEls.size !== state.links.length - 1) return false;
@@ -1196,11 +1128,10 @@ function perfRemoveLink(linkId) {
 /* ---------- 预渲染：视口裁剪 + 低缩放 LOD ---------- */
 function perfLinkVisible(g, x0, x1, y0, y1) {
   if (!g) return false;
-  const minX = Math.min(g.a.x, g.b.x, g.c1.x, g.c2.x, g.mid.x) - 96;
-  const maxX = Math.max(g.a.x, g.b.x, g.c1.x, g.c2.x, g.mid.x) + 96;
-  const minY = Math.min(g.a.y, g.b.y, g.c1.y, g.c2.y, g.mid.y) - 48;
-  const maxY = Math.max(g.a.y, g.b.y, g.c1.y, g.c2.y, g.mid.y) + 48;
-  return !(maxX < x0 || minX > x1 || maxY < y0 || minY > y1);
+  let gx0 = Math.min(g.a.x, g.b.x, g.c1.x, g.c2.x, g.mid.x), gx1 = Math.max(g.a.x, g.b.x, g.c1.x, g.c2.x, g.mid.x);
+  let gy0 = Math.min(g.a.y, g.b.y, g.c1.y, g.c2.y, g.mid.y), gy1 = Math.max(g.a.y, g.b.y, g.c1.y, g.c2.y, g.mid.y);
+  if (g.pts) for (let i = 0; i < g.pts.length; i++) { const p = g.pts[i]; if (p.x < gx0) gx0 = p.x; if (p.x > gx1) gx1 = p.x; if (p.y < gy0) gy0 = p.y; if (p.y > gy1) gy1 = p.y; }
+  return !(gx1 + 96 < x0 || gx0 - 96 > x1 || gy1 + 48 < y0 || gy0 - 48 > y1);
 }
 function perfApplyCull() {
   perfState.cullTimer = 0;
@@ -1269,7 +1200,7 @@ if (typeof window !== 'undefined') {
         firstNodeMs: perfState.firstNodeMs, allNodesMs: perfState.allNodesMs, allLinksMs: perfState.allLinksMs,
         nodesMounted: perfState.nodesMounted, linksMounted: perfState.linksMounted, cullHidden: perfState.lastCullHidden,
         dense: perfIsDense(), nodesPending: !!perfState.nodesPend, linksPending: !!perfState.linksPend,
-        routeQuality: perfState.routeQuality, routeComputes: perfState.routeComputes, routeCacheHits: perfState.routeCacheHits,
+        routeSig: perfState.routeSig || '', routeQuality: perfState.routeQuality, routeComputes: perfState.routeComputes, routeCacheHits: perfState.routeCacheHits,
         routeMs: perfState.routeMs, routeWorkerMs: perfState.routeWorkerMs, routeWorkerRuns: perfState.routeWorkerRuns,
         routeWorkerPending: perfState.routeWorkerPending, routePending: !!perfState.routePendingSig,
         routeLastMode: perfState.routeLastMode, routeLastError: perfState.routeLastError, routeDragApplies: perfState.routeDragApplies || 0,

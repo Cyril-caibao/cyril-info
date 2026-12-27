@@ -608,7 +608,7 @@ function linkInspectorHTML(link) {
     </div>
     <div class="field"><label for="lfLatency">基准时延</label><div class="input-with-unit"><input id="lfLatency" data-link-field="latency" type="number" min="0.2" max="500" step="0.5" inputmode="decimal" value="${link.latency}"><span>ms</span></div></div>
     <button class="ghost-btn sm danger" data-action="delete-link" style="width:100%;margin-top:2px">${SVG_TRASH}删除这条链路</button>
-    <p class="form-hint">修改带宽、基准流量或时延后，仿真引擎会立即按新参数重新计算流量动画与监控指标。</p>
+    <p class="form-hint" id="linkLimitHint">修改带宽、基准流量或时延后会立即刷新仿真与链路颜色。</p>
   </div></div>`;
 }
 
@@ -682,6 +682,50 @@ function updateLinkInspectorUI() {
   $('#linkCap').textContent = fmtRate(Math.max(0, link.bandwidth - s.flow));
   $('#linkLoss').textContent = `${s.down ? '100.00' : s.loss.toFixed(2)}%`;
   $('#linkLat').textContent = `${s.latency.toFixed(1)} ms`;
+  updateLinkLimitHint(link);
+}
+/* 解释「改了基准流量仍显示拥塞」的原因：链路带宽上限是否卡住了实时吞吐，并给出恢复阈值 */
+function updateLinkLimitHint(link) {
+  const hint = $('#linkLimitHint'); if (!hint || !link) return;
+  const bw = clamp(Number(link.bandwidth) || 1000, 10, 100000);
+  const base = clamp(Number(link.baseTraffic) || 0, 0, 100000);
+  /* 与 computeSimJS 的流量波动一致：wave 峰值约 1.085，吞吐上限 0.985×带宽，util≥0.86 显示拥塞 */
+  const peakRaw = base * 1.085 / bw;
+  const peakPct = Math.min(98.5, peakRaw * 100);
+  const suggestBw = base > 0 ? clamp(Math.ceil((base * 1.085 / 0.72) / 10) * 10, 10, 100000) : 10;
+  const maxBase = Math.max(0, Math.floor((bw * 0.72) / 1.085));
+  let cls = 'form-hint', html = '';
+  if (base > 0 && peakRaw > 0.86) {
+    cls = 'form-hint hot';
+    const head = base > bw
+      ? `当前基准流量 <b>${base}</b> Mbps 是链路带宽 <b>${bw}</b> Mbps 的 <b>${(base / bw).toFixed(1)} 倍</b>，实时吞吐被带宽上限限制为 ${fmtRate(bw * 0.985)}，最高利用率 ${peakPct.toFixed(1)}%，所以仍会显示拥塞。`
+      : `当前基准流量 <b>${base}</b> Mbps 已接近链路带宽 <b>${bw}</b> Mbps，流量波动峰值利用率约 ${peakPct.toFixed(1)}%，仍会显示${peakRaw >= 0.95 ? '严重拥塞' : '拥塞'}。`;
+    html = head + `<br>把「链路带宽」调到 ≥ <b>${suggestBw}</b> Mbps，或把「基准流量」降到 ≤ <b>${maxBase}</b> Mbps 才会恢复正常。<button type="button" class="ghost-btn sm" data-action="match-link-bandwidth" style="width:100%;margin-top:6px">一键匹配带宽（${suggestBw} Mbps）</button>`;
+  } else if (base > 0 && peakRaw > 0.72) {
+    cls = 'form-hint warn';
+    html = `当前基准流量 <b>${base}</b> Mbps / 链路带宽 <b>${bw}</b> Mbps，流量波动峰值利用率约 ${peakPct.toFixed(1)}%，处于高负载。可把带宽调到 ≥ <b>${suggestBw}</b> Mbps 或基准流量降到 ≤ <b>${maxBase}</b> Mbps 回到正常。<button type="button" class="ghost-btn sm" data-action="match-link-bandwidth" style="width:100%;margin-top:6px">一键匹配带宽（${suggestBw} Mbps）</button>`;
+  } else {
+    html = base === 0
+      ? `基准流量为 <b>0</b> Mbps，链路没有业务流量；修改带宽、基准流量或时延会立即刷新仿真与链路颜色。`
+      : `修改带宽、基准流量或时延会立即刷新仿真与链路颜色；当前基准利用率约 <b>${Math.round(base / bw * 100)}%</b>，运行正常。`;
+  }
+  /* 内容未变时不重写 innerHTML：避免定时 tick 或输入框失焦触发 change 时把提示里的按钮节点换掉、吞掉点击 */
+  const sig = cls + '|' + html;
+  if (hint.dataset.sig === sig) return;
+  hint.dataset.sig = sig;
+  hint.className = cls;
+  hint.innerHTML = html;
+}
+function matchLinkBandwidthToTraffic() {
+  if (state.selectedKind !== 'link') return;
+  const link = findLink(state.selectedId); if (!link) return;
+  const base = clamp(Number(link.baseTraffic) || 0, 0, 100000);
+  const bw = base > 0 ? clamp(Math.ceil((base * 1.085 / 0.72) / 10) * 10, 10, 100000) : 10;
+  link.bandwidth = bw;
+  const inp = $('#lfBandwidth'); if (inp) inp.value = String(bw);
+  cancelLinkTrafficRefresh();
+  primeHistory(); tick(); persistSoon();
+  toast(`已将链路带宽调整为 ${bw} Mbps`, 'success', 1800);
 }
 
 /* ---------- 检查器事件处理 ---------- */
@@ -811,6 +855,20 @@ function handleNodeFieldInput(el, isChange) {
     return;
   }
 }
+/* 链路数值字段输入时即时刷新仿真与状态样式（rAF 合并），不再等 change/失焦或 1.2s 定时 tick；
+   修复：将拥堵链路流量改回正常值后，未失焦（或仿真暂停）时仍残留「堵塞变红」的问题。 */
+let linkTrafficRefreshRaf = 0;
+function cancelLinkTrafficRefresh() {
+  if (!linkTrafficRefreshRaf) return;
+  if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(linkTrafficRefreshRaf);
+  else clearTimeout(linkTrafficRefreshRaf);
+  linkTrafficRefreshRaf = 0;
+}
+/* 数值输入阶段直接同步 tick：不依赖失焦/回车/定时器，也不依赖 WebView 键盘弹出时的 rAF 调度 */
+function scheduleLinkTrafficRefresh() {
+  cancelLinkTrafficRefresh();
+  try { tick(); } catch (e) {}
+}
 function handleLinkFieldInput(el, isChange) {
   const link = findLink(state.selectedId); if (!link) return;
   const field = el.dataset.linkField; const raw = el.value;
@@ -831,7 +889,13 @@ function handleLinkFieldInput(el, isChange) {
     if (field === 'bandwidth') link.bandwidth = clamp(v, 10, 100000);
     if (field === 'baseTraffic') link.baseTraffic = clamp(v, 0, 100000);
     if (field === 'latency') link.latency = clamp(v, 0.2, 500);
-    if (isChange) { el.value = link[field]; primeHistory(); tick(); }
+    if (isChange) {
+      cancelLinkTrafficRefresh();
+      el.value = link[field];
+      primeHistory(); tick();
+    } else {
+      scheduleLinkTrafficRefresh();
+    }
   }
   persistSoon();
 }
@@ -864,6 +928,7 @@ function bindInspectorEvents() {
         const card = actionEl.closest('[data-finding-id]'); if (card) deleteFinding(card.dataset.nodeId, card.dataset.findingId); return;
       }
       if (action === 'delete-link') { if (state.selectedId) deleteLink(state.selectedId); return; }
+      if (action === 'match-link-bandwidth') { matchLinkBandwidthToTraffic(); return; }
       if (action === 'delete-zone') { if (state.selectedId) deleteZone(state.selectedId); return; }
       if (action === 'open-report') { openReport(actionEl.dataset.target || '__all__'); return; }
       if (action === 'kb-add-one') { if (state.selectedId) addKbFindingToNodeUI(state.selectedId, actionEl.dataset.kbId); return; }

@@ -58,15 +58,14 @@ async def main():
         assert dom['art'] == 160 and dom['lod'] and dom['labelsHidden'] == 'none' and dom['denseMode']
         await page.screenshot(path=os.path.join(OUT, 'v13_dense_desktop.png'))
 
-        # ---------- 自动布局：优先走 Rust/WASM 内核 ----------
-        await page.click('#autoLayoutBtn'); await page.wait_for_timeout(900)
+        # ---------- v1.3.9：自动整理布局入口已移除，直线走线入口存在且默认关闭 ----------
+        assert await page.locator('#autoLayoutBtn').count() == 0
+        assert await page.evaluate("typeof window.autoLayout") == 'undefined'
+        assert await page.locator('#straightModeBtn').count() == 1
+        assert await page.locator('#straightModeBtn').get_attribute('aria-pressed') == 'false'
         snap1 = await page.evaluate('window.__cyrilPerf.snapshot()')
-        lay = {k: snap1[k] for k in ('backend', 'layoutCalls', 'layoutMs', 'nodesMounted', 'linksMounted', 'nodesPending', 'linksPending')}
-        print('auto layout snapshot:', lay)
-        assert snap1['layoutCalls'] >= 1 and snap1['layoutMs'] < 2000 and snap1['nodesMounted'] == 160 and snap1['linksMounted'] == 294
-        toast_txt = await page.evaluate("() => Array.from(document.querySelectorAll('.toast')).map(t => t.textContent).join(' | ')")
-        print('layout toast:', toast_txt)
-        assert 'Rust/WASM' in toast_txt
+        print('dense layout/straight check:', {k: snap1[k] for k in ('backend', 'nodesMounted', 'linksMounted', 'nodesPending', 'linksPending')})
+        assert snap1['nodesMounted'] == 160 and snap1['linksMounted'] == 294
 
         # ---------- 缩放放大后视口裁剪（cull），再适应画布恢复 ----------
         for _ in range(7):

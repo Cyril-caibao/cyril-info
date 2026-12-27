@@ -656,7 +656,7 @@ const state = {
   nodes: [], links: [], zones: [], customIcons: [],
   selectedKind: null, selectedId: null, focusNodeId: null, nodeTab: 'props', _lastNodeTab: 'props',
   tool: 'select', linkSource: null,
-  libCategory: 'all', libSearch: '', libStyle: 'dark', libMotion: 'auto', theme: 'dark',
+  libCategory: 'all', libSearch: '', libStyle: 'dark', libMotion: 'auto', theme: 'dark', routeMode: 'curve',
   simulation: { mode: 'normal', paused: false, attackTarget: null, failedLinkId: null },
   view: { zoom: 1, panX: 0, panY: 0 },
   reportDefaults: { title: '网络安全漏洞评估报告', unit: '安全运营中心', auditor: '安全评估组', level: '机密' },
@@ -734,7 +734,7 @@ async function persistNow() {
     simulation: { mode: state.simulation.mode },
     view: state.view,
     reportDefaults: state.reportDefaults,
-    ui: { libStyle: state.libStyle, libMotion: state.libMotion, theme: state.theme || 'dark' }
+    ui: { libStyle: state.libStyle, libMotion: state.libMotion, theme: state.theme || 'dark', routeMode: state.routeMode === 'straight' ? 'straight' : 'curve' }
   };
   try { await idbPut('kv', payload, 'workspace'); state._hasSaved = true; } catch (e) { console.warn('workspace persist failed', e); }
 }
@@ -799,18 +799,22 @@ function normalizeZone(z = {}) {
     x: Number.isFinite(Number(z.x)) ? Number(z.x) : 400,
     y: Number.isFinite(Number(z.y)) ? Number(z.y) : 200,
     w, h,
+    /* 域分区专用：域名与 IP（域控 / 域服务地址），其他类型分区保留为空也不影响 */
+    domain: String(z.domain || '').trim().slice(0, 60),
+    ip: String(z.ip || '').trim().slice(0, 60),
     notes: String(z.notes || '').slice(0, 220)
   };
 }
 function normalizeLink(l = {}) {
+  const numOr = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v))) ? d : Number(v);
   return {
     id: l.id || uid('l'),
     from: l.from || '', to: l.to || '',
     name: String(l.name || '网络链路').slice(0, 40),
     protocol: String(l.protocol || 'TCP').slice(0, 14),
-    bandwidth: clamp(Number(l.bandwidth) || 1000, 10, 100000),
-    baseTraffic: clamp(Number(l.baseTraffic) || 120, 0, 100000),
-    latency: clamp(Number(l.latency) || 2, 0, 500)
+    bandwidth: clamp(numOr(l.bandwidth, 1000), 10, 100000),
+    baseTraffic: clamp(numOr(l.baseTraffic, 120), 0, 100000),
+    latency: clamp(numOr(l.latency, 2), 0.2, 500)
   };
 }
 function hydrateState(saved) {
@@ -823,6 +827,7 @@ function hydrateState(saved) {
   state.libStyle = ui.libStyle === 'classic' ? 'classic' : 'dark';
   state.libMotion = ['auto', 'static', 'dynamic'].includes(ui.libMotion) ? ui.libMotion : 'auto';
   if (ui.theme === 'light' || ui.theme === 'dark') state.theme = ui.theme;
+  state.routeMode = ui.routeMode === 'straight' ? 'straight' : 'curve';
   state.customIcons = (saved.customIcons || []).filter(c => c && c.id && c.dataUrl).map(c => ({
     id: c.id, name: String(c.name || '自定义图标').slice(0, 16), cat: CUSTOM_CATS[c.cat] ? c.cat : 'compute',
     color: /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : '#22d3ee', anim: ANIM_OPTIONS.some(a => a.key === c.anim) ? c.anim : 'pulse',

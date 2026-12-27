@@ -134,7 +134,7 @@ async function exportProject() {
   const payload = {
     format: 'cyrilinfo-project', version: 2, app: 'CyrilInfo', exportedAt: new Date().toISOString(),
     projectName: state.projectName || '未命名拓扑', nodes: state.nodes, links: state.links,
-    zones: state.zones || [], ui: { libStyle: state.libStyle || 'dark', libMotion: state.libMotion || 'auto', theme: state.theme || 'dark' },
+    zones: state.zones || [], ui: { libStyle: state.libStyle || 'dark', libMotion: state.libMotion || 'auto', theme: state.theme || 'dark', routeMode: state.routeMode === 'straight' ? 'straight' : 'curve' },
     customIcons: state.customIcons, pocs
   };
   let text;
@@ -207,8 +207,9 @@ async function importProjectFile(file) {
   const savedUi = (data.ui && typeof data.ui === 'object') ? {
     libStyle: data.ui.libStyle === 'classic' ? 'classic' : 'dark',
     libMotion: ['auto', 'static', 'dynamic'].includes(data.ui.libMotion) ? data.ui.libMotion : 'auto',
+    routeMode: data.ui.routeMode === 'straight' ? 'straight' : 'curve',
     ...((data.ui.theme === 'light' || data.ui.theme === 'dark') ? { theme: data.ui.theme } : {})
-  } : {};
+  } : { routeMode: 'curve' };
   const saved = {
     projectName: importedName, nodes: rawNodes, links: rawLinks, zones: rawZones, ui: savedUi,
     customIcons: Array.from(iconMap.values()), simulation: { mode: 'normal' },
@@ -343,6 +344,7 @@ function bindGlobalEvents() {
     }
     if (k === 'v') { setTool('select'); }
     else if (k === 'l') { setTool('link'); }
+    else if (k === 's') { toggleStraightRoute(); }
     else if (k === 'f') { fitView(true); }
     else if (k === 'n') { if (state.nodes.length || state.customIcons.length) addNodeFromKey('server'); }
   });
@@ -375,14 +377,20 @@ function animateLinks(ts) {
     if (parts[0].style.display === 'none') return;
     const geom = linkGeomCache.get(id); if (!geom) return;
     const dur = 2200 / Math.max(0.45, Math.min(2.2, sim.util * 1.35 + 0.55));
+    const polyline = !!(geom.pts && geom.pts.length >= 2);
     const a = geom.a, b = geom.c1, c = geom.c2, d = geom.b;
     for (let i = 0; i < n; i++) {
       let t = ((ts / dur) + i / n + sim.phase) % 1;
       if (t < 0) t += 1;
       if (sim.attackDir < 0) t = 1 - t;
-      const u = 1 - t, u2 = u * u, t2 = t * t;
-      const x = u2 * u * a.x + 3 * u2 * t * b.x + 3 * u * t2 * c.x + t2 * t * d.x;
-      const y = u2 * u * a.y + 3 * u2 * t * b.y + 3 * u * t2 * c.y + t2 * t * d.y;
+      let x, y;
+      if (polyline) {
+        const pp = linkGeomPointAt(geom, t); x = pp.x; y = pp.y;
+      } else {
+        const u = 1 - t, u2 = u * u, t2 = t * t;
+        x = u2 * u * a.x + 3 * u2 * t * b.x + 3 * u * t2 * c.x + t2 * t * d.x;
+        y = u2 * u * a.y + 3 * u2 * t * b.y + 3 * u * t2 * c.y + t2 * t * d.y;
+      }
       const part = parts[i];
       part.setAttribute('cx', x.toFixed(1)); part.setAttribute('cy', y.toFixed(1));
     }

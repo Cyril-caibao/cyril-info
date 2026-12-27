@@ -441,36 +441,6 @@ function fitView(showMsg = false) {
   if (typeof resyncCanvasGeometry === 'function') resyncCanvasGeometry(true);
   if (showMsg) toast('已适应画布', 'info', 1400);
 }
-function autoLayout() {
-  const nodes = state.nodes;
-  if (nodes.length < 2) { toast('至少需要两个节点才能自动整理布局', 'info'); return; }
-  const n = nodes.length;
-  const idx = new Map(nodes.map((nd, i) => [nd.id, i]));
-  const xs = new Float64Array(n), ys = new Float64Array(n);
-  nodes.forEach((nd, i) => {
-    xs[i] = (nd.x - 620) * 0.82 + (hashStr(nd.id + 'x') - 0.5) * 26;
-    ys[i] = (nd.y - 380) * 0.82 + (hashStr(nd.id + 'y') - 0.5) * 26;
-  });
-  const edgeList = [];
-  state.links.forEach(l => { const a = idx.get(l.from), b = idx.get(l.to); if (a !== undefined && b !== undefined) { edgeList.push(a, b); } });
-  const edges = new Uint32Array(edgeList);
-  /* 力导向迭代交给 Rust/WASM 内核；无 WASM 环境自动回退到同公式 JS 实现 */
-  const engineRes = (typeof perfLayoutForce === 'function') ? perfLayoutForce(n, xs, ys, edges) : { backend: 'js', ms: 0 };
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (let i = 0; i < n; i++) { minX = Math.min(minX, xs[i]); maxX = Math.max(maxX, xs[i]); minY = Math.min(minY, ys[i]); maxY = Math.max(maxY, ys[i]); }
-  const rX = Math.max(1, maxX - minX), rY = Math.max(1, maxY - minY);
-  const s = Math.min(960 / rX, 540 / rY);
-  const cx0 = (minX + maxX) / 2, cy0 = (minY + maxY) / 2;
-  nodes.forEach((nd, i) => {
-    nd.x = Math.round(620 + (xs[i] - cx0) * s);
-    nd.y = Math.round(385 + (ys[i] - cy0) * s);
-  });
-  let positioned = false;
-  if (typeof perfApplyAllNodePositions === 'function') positioned = perfApplyAllNodePositions();
-  if (!positioned) renderNodes();
-  updateAllLinkGeometry(); syncSelectionClasses(); primeHistory(); tick(); fitView(); resyncCanvasGeometry(true); persistSoon();
-  toast(`已按连接关系自动整理节点布局（${engineRes.backend === 'rust-wasm' ? 'Rust/WASM 内核 ' : 'JS 回退 '}${engineRes.ms.toFixed(1)} ms）`, 'success', 2400);
-}
 
 /* ---------- 节点与链路渲染 ---------- */
 const nodeMap = () => { const m = new Map(); state.nodes.forEach(n => m.set(n.id, n)); return m; };
@@ -538,6 +508,25 @@ function updateNodeStates() {
 function bezierPoint(g, t) {
   const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
   return { x: a * g.a.x + b * g.c1.x + c * g.c2.x + d * g.b.x, y: a * g.a.y + b * g.c1.y + c * g.c2.y + d * g.b.y };
+}
+/* 直线走线（折线）按弧长取点；曲线几何没有 pts 时返回 null，由调用方走三次贝塞尔公式 */
+function linkGeomPointAt(g, t) {
+  if (!g || !g.pts || g.pts.length < 2) return null;
+  let cum = g._pcum, len = g._plen;
+  if (!cum) {
+    cum = [0]; let L = 0;
+    for (let i = 1; i < g.pts.length; i++) { L += Math.hypot(g.pts[i].x - g.pts[i - 1].x, g.pts[i].y - g.pts[i - 1].y); cum.push(L); }
+    g._pcum = cum; g._plen = L; len = L;
+  }
+  if (!(len > 0)) return { x: g.pts[0].x, y: g.pts[0].y };
+  const target = Math.max(0, Math.min(1, t)) * len;
+  for (let i = 1; i < g.pts.length; i++) {
+    if (cum[i] >= target || i === g.pts.length - 1) {
+      const f = Math.max(0, Math.min(1, (target - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1)));
+      return { x: g.pts[i - 1].x + (g.pts[i].x - g.pts[i - 1].x) * f, y: g.pts[i - 1].y + (g.pts[i].y - g.pts[i - 1].y) * f };
+    }
+  }
+  return { x: g.pts[0].x, y: g.pts[0].y };
 }
 /* 链路锚点：严格落在 72px 图标壳的真实轮廓上（线框风格为半径 36 的圆，白底经典风格为 72×72 圆角 18 的圆角方形），
    并向内收 0.9px 藏在图标壳后面，避免出现 1–5px 的缝隙或压住卡片边缘。 */
@@ -665,6 +654,25 @@ function cubicObstacleExitT(p0, p1, p2, p3, o, fromEnd) {
 function bezierPoint(g, t) {
   const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
   return { x: a * g.a.x + b * g.c1.x + c * g.c2.x + d * g.b.x, y: a * g.a.y + b * g.c1.y + c * g.c2.y + d * g.b.y };
+}
+/* 直线走线（折线）按弧长取点；曲线几何没有 pts 时返回 null，由调用方走三次贝塞尔公式 */
+function linkGeomPointAt(g, t) {
+  if (!g || !g.pts || g.pts.length < 2) return null;
+  let cum = g._pcum, len = g._plen;
+  if (!cum) {
+    cum = [0]; let L = 0;
+    for (let i = 1; i < g.pts.length; i++) { L += Math.hypot(g.pts[i].x - g.pts[i - 1].x, g.pts[i].y - g.pts[i - 1].y); cum.push(L); }
+    g._pcum = cum; g._plen = L; len = L;
+  }
+  if (!(len > 0)) return { x: g.pts[0].x, y: g.pts[0].y };
+  const target = Math.max(0, Math.min(1, t)) * len;
+  for (let i = 1; i < g.pts.length; i++) {
+    if (cum[i] >= target || i === g.pts.length - 1) {
+      const f = Math.max(0, Math.min(1, (target - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1)));
+      return { x: g.pts[i - 1].x + (g.pts[i].x - g.pts[i - 1].x) * f, y: g.pts[i - 1].y + (g.pts[i].y - g.pts[i - 1].y) * f };
+    }
+  }
+  return { x: g.pts[0].x, y: g.pts[0].y };
 }
 /* 标签沿曲线选择不压住节点卡片的位置，避免多条链路的速率标签堆在节点图标上 */
 function nodeLabelRects(nm) {
@@ -1030,6 +1038,13 @@ function computeLinkGeom(link, nm, labelRects, ctx) {
   const a = nm.get(link.from), b = nm.get(link.to);
   if (!a || !b) return null;
   if (!labelRects) labelRects = nodeLabelRects(nm);
+  if (typeof isStraightRoute === 'function' && isStraightRoute()) {
+    const snodes = [];
+    nm.forEach(n => { if (n) snodes.push(cyrilRouteNodeSnap(n)); });
+    const out = cyrilPureRouteAll({ nodes: snodes, links: [{ id: link.id, from: link.from, to: link.to }], straight: true, fast: false, lite: false });
+    const r0 = out && out.links && out.links[0];
+    if (r0) return cyrilGeomFromPureRoute(r0);
+  }
   if (!ctx) {
     if (nm.size > 72) return computeLinkGeomLegacy(link, nm, labelRects);
     ctx = buildRouteContext(nm, [link]);
@@ -1181,7 +1196,7 @@ function cyrilPureRouteAll(job) {
   (job.nodes || []).forEach((raw, idx) => {
     const n = {
       idx: idx, id: raw.id, x: raw.x, y: raw.y, cx: raw.x, cy: raw.y - 1,
-      classic: !!raw.classic,
+      classic: !!raw.classic, pc: !!raw.pc, zone: raw.zone || '',
       card: { x0: raw.x - 66.5, x1: raw.x + 66.5, y0: raw.y + 42.4, y1: raw.y + (raw.hasBadge ? 102.6 : 88.2) }
     };
     nodes.push(n); byId.set(n.id, n);
@@ -1217,6 +1232,18 @@ function cyrilPureRouteAll(job) {
     let s = (Math.round(ang / (Math.PI / 2)) + 1) % 4;
     if (s < 0) s += 4;
     return s;
+  }
+  /* 四侧出线方向偏好：纵向链路优先上下、横向链路优先左右，接近 45° 对角时两侧均可 */
+  function preferredSide(from, to) {
+    const dx = to.cx - from.cx, dy = to.cy - from.cy, adx = Math.abs(dx), ady = Math.abs(dy);
+    if (ady > adx * 1.1) return dy > 0 ? 2 : 0;
+    if (adx > ady * 1.1) return dx > 0 ? 1 : 3;
+    return -1;
+  }
+  function boundarySide(n, p) {
+    const dx = p.x - n.cx, dy = p.y - n.cy;
+    if (Math.abs(dx) > Math.abs(dy) + 2) return dx > 0 ? 1 : 3;
+    return dy > 0 ? 2 : 0;
   }
   const links = [], inc = nodes.map(() => []);
   (job.links || []).forEach((raw, li) => {
@@ -1413,6 +1440,952 @@ function cyrilPureRouteAll(job) {
     }
     return best;
   }
+  /* ============================================================
+   * v1.3.9 · 直线走线（横 / 竖 / 45° 斜）：线段方向仅限 0° / 90° / 45°，
+   * 在直接连线、正交折线、侧向/上方绕行中评分选优：
+   * 优先避开图标与名称卡片，其次尽量不与已布链路交叉（交叉仅作保底）。
+   * 纯函数、不依赖 DOM，随 cyrilPureRouteAll 一起序列化进 Worker。
+   * ============================================================ */
+  function straightRouteAll() {
+    const INS = 0.9;
+    function h32(s) { let h = 2166136261; const str = String(s == null ? '' : s); for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+    function insideOrb(n, x, y) {
+      const dx = x - n.cx, dy = y - n.cy, h = HALF - INS;
+      if (!n.classic) return dx * dx + dy * dy < h * h;
+      const adx = Math.abs(dx), ady = Math.abs(dy);
+      if (adx >= h || ady >= h) return false;
+      const s = HALF - CORNER, cr = CORNER - INS;
+      if (adx > s && ady > s) { const qx = adx - s, qy = ady - s; return qx * qx + qy * qy < cr * cr; }
+      return true;
+    }
+    function simplify(pts) {
+      const o = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (!o.length || Math.abs(p.x - o[o.length - 1].x) + Math.abs(p.y - o[o.length - 1].y) > 0.55) o.push({ x: p.x, y: p.y });
+      }
+      if (o.length < 3) return o.length >= 2 ? o : null;
+      const r = [o[0]];
+      for (let i = 1; i < o.length - 1; i++) {
+        const a = r[r.length - 1], b = o[i], c = o[i + 1];
+        const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        const dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y);
+        if (Math.abs(cr) < 1e-3 && dot > 0) continue;
+        r.push(b);
+      }
+      r.push(o[o.length - 1]);
+      return r.length >= 2 ? r : null;
+    }
+    function metrics(pts) {
+      const lens = [0];
+      for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+      return { lens: lens, total: lens[lens.length - 1] || 0 };
+    }
+    function atArc(pts, m, s) {
+      const lens = m.lens;
+      if (s <= 0) return { x: pts[0].x, y: pts[0].y };
+      for (let i = 1; i < pts.length; i++) {
+        if (s <= lens[i] || i === pts.length - 1) {
+          const seg = lens[i] - lens[i - 1] || 1;
+          const f = Math.max(0, Math.min(1, (s - lens[i - 1]) / seg));
+          return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f };
+        }
+      }
+      return { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y };
+    }
+    /* 以两枚图标中心连线为原线，在图标真实轮廓（圆 / 圆角方形）处裁掉两端 */
+    function clipDirect(raw, a, b) {
+      const pts = simplify(raw); if (!pts) return null;
+      const m = metrics(pts); if (m.total < 2) return null;
+      const NS = 48;
+      let s0 = -1, lo = 0, prevS = 0;
+      for (let i = 1; i <= NS; i++) {
+        const s = m.total * i / NS, p = atArc(pts, m, s);
+        if (!insideOrb(a, p.x, p.y)) {
+          lo = prevS; let hi = s;
+          for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2, q = atArc(pts, m, mid); if (insideOrb(a, q.x, q.y)) lo = mid; else hi = mid; }
+          s0 = hi; break;
+        }
+        prevS = s;
+      }
+      if (s0 < 0) return null;
+      let s1 = -1; prevS = m.total;
+      for (let i = 1; i <= NS; i++) {
+        const s = m.total * (NS - i) / NS, p = atArc(pts, m, s);
+        if (!insideOrb(b, p.x, p.y)) {
+          let low = s, high = prevS;
+          for (let k = 0; k < 14; k++) { const mid = (low + high) / 2, q = atArc(pts, m, mid); if (insideOrb(b, q.x, q.y)) high = mid; else low = mid; }
+          s1 = low; break;
+        }
+        prevS = s;
+      }
+      if (s1 < 0 || s1 - s0 < 1) return null;
+      const out = [atArc(pts, m, s0)];
+      for (let i = 1; i < pts.length - 1; i++) { if (m.lens[i] > s0 + 0.45 && m.lens[i] < s1 - 0.45) out.push(pts[i]); }
+      out.push(atArc(pts, m, s1));
+      return simplify(out);
+    }
+    function inRect(p, c, pad) {
+      return p.x > c.x0 - pad && p.x < c.x1 + pad && p.y > c.y0 - pad && p.y < c.y1 + pad;
+    }
+    function nearEnd(x, y, s) {
+      const d1x = x - s.x1, d1y = y - s.y1, d2x = x - s.x2, d2y = y - s.y2;
+      return (d1x * d1x + d1y * d1y) < 9 || (d2x * d2x + d2y * d2y) < 9;
+    }
+    function segCross(s, r) {
+      const d1x = s.x2 - s.x1, d1y = s.y2 - s.y1, d2x = r.x2 - r.x1, d2y = r.y2 - r.y1;
+      const l1 = Math.hypot(d1x, d1y), l2 = Math.hypot(d2x, d2y);
+      if (l1 < 0.5 || l2 < 0.5) return null;
+      if (Math.max(s.x1, s.x2) < Math.min(r.x1, r.x2) - 0.5 || Math.max(r.x1, r.x2) < Math.min(s.x1, s.x2) - 0.5 || Math.max(s.y1, s.y2) < Math.min(r.y1, r.y2) - 0.5 || Math.max(r.y1, r.y2) < Math.min(s.y1, s.y2) - 0.5) return null;
+      const den = d1x * d2y - d1y * d2x;
+      if (Math.abs(den) < 1e-4 * l1 * l2) {
+        const dist = Math.abs((r.x1 - s.x1) * d1y - (r.y1 - s.y1) * d1x) / (l1 || 1);
+        if (dist > 1.4) return null;
+        const ax = Math.abs(d1x) >= Math.abs(d1y);
+        const a1 = ax ? s.x1 : s.y1, a2 = ax ? s.x2 : s.y2, b1 = ax ? r.x1 : r.y1, b2 = ax ? r.x2 : r.y2;
+        const ov = Math.min(Math.max(a1, a2), Math.max(b1, b2)) - Math.max(Math.min(a1, a2), Math.min(b1, b2));
+        if (ov > 8) return { x: ax ? (Math.max(Math.min(a1, a2), Math.min(b1, b2)) + ov / 2) : s.x1, y: ax ? s.y1 : (Math.max(Math.min(a1, a2), Math.min(b1, b2)) + ov / 2), t: 0.5, overlap: true, ov: ov };
+        return null;
+      }
+      const t = ((r.x1 - s.x1) * d2y - (r.y1 - s.y1) * d2x) / den;
+      const u = ((r.x1 - s.x1) * d1y - (r.y1 - s.y1) * d1x) / den;
+      if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+      const x = s.x1 + d1x * t, y = s.y1 + d1y * t;
+      return { x: x, y: y, t: t, overlap: false };
+    }
+    let routed = [];
+    const nodeBoxes = nodes.map(n => [n.card.x0 - 2, n.cy - R - 2, n.card.x1 + 2, Math.max(n.card.y1, n.cy + R) + 2]);
+    let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
+    nodes.forEach(n => { if (n.card.x0 < gMinX) gMinX = n.card.x0; if (n.card.x1 > gMaxX) gMaxX = n.card.x1; if (n.cy - R < gMinY) gMinY = n.cy - R; if (Math.max(n.card.y1, n.cy + R) > gMaxY) gMaxY = Math.max(n.card.y1, n.cy + R); });
+    const ctx = { rects: nodeBoxes, labelPts: [] };
+
+    function labelMidStraight(pts, lm) {
+      const total = lm.total || 1;
+      const ts = [0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68];
+      const offs = [0, 20, -20, 32, -32];
+      function local(s) {
+        for (let i = 1; i < pts.length; i++) {
+          if (s <= lm.lens[i] || i === pts.length - 1) {
+            const dx = pts[i].x - pts[i - 1].x, dy = pts[i].y - pts[i - 1].y, l = Math.hypot(dx, dy) || 1;
+            const f = Math.max(0, Math.min(1, (s - lm.lens[i - 1]) / (lm.lens[i] - lm.lens[i - 1] || 1)));
+            return { x: pts[i - 1].x + dx * f, y: pts[i - 1].y + dy * f, nx: -dy / l, ny: dx / l };
+          }
+        }
+        return { x: pts[0].x, y: pts[0].y, nx: 0, ny: 0 };
+      }
+      let best = null, bestS = Infinity;
+      for (let oi = 0; oi < offs.length; oi++) {
+        const off = offs[oi];
+        for (let ti = 0; ti < ts.length; ti++) {
+          const t = ts[ti], lp = local(total * t);
+          const p = off ? { x: lp.x + lp.nx * off, y: lp.y + lp.ny * off } : { x: lp.x, y: lp.y };
+          let hits = 0, ov = 0;
+          for (let i = 0; i < ctx.rects.length; i++) {
+            const r = ctx.rects[i];
+            if (p.x + 52 > r[0] && p.x - 52 < r[2] && p.y + 12 > r[1] && p.y - 12 < r[3]) hits++;
+          }
+          for (let i = 0; i < ctx.labelPts.length; i++) {
+            const q = ctx.labelPts[i];
+            if (Math.abs(p.x - q.x) < 104 && Math.abs(p.y - q.y) < 22) ov++;
+          }
+          const sc = hits * 120 + ov * 55 + Math.abs(t - 0.5) * 22 + Math.abs(off) * 0.35;
+          if (sc < bestS) { bestS = sc; best = p; }
+        }
+      }
+      return best;
+    }
+
+    /* ---------- 自由走廊网格（正交 A* / Dijkstra）：小中型图走“电路板”式折线 ----------
+       走廊 = 所有节点/卡片包围盒并集之外的整条竖线/横线，沿走廊行走天然不穿过任何节点与卡片；
+       端口经水平/垂直短接线并入最近走廊，在走廊网格上带转向代价与已布链路交叉代价求最短路。 */
+    const GRID_PAD = 7;
+    function segRectHit(x1, y1, x2, y2, r) {
+      const dx = x2 - x1, dy = y2 - y1;
+      let t0 = 0, t1 = 1;
+      const p = [-dx, dx, -dy, dy], q = [x1 - r[0], r[2] - x1, y1 - r[1], r[3] - y1];
+      for (let i = 0; i < 4; i++) {
+        if (Math.abs(p[i]) < 1e-9) { if (q[i] < 0) return false; }
+        else {
+          const t = q[i] / p[i];
+          if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+          else { if (t < t0) return false; if (t < t1) t1 = t; }
+        }
+      }
+      return t0 <= t1;
+    }
+    const gridObs = nodes.map(n => [Math.min(n.card.x0, n.cx - R) - GRID_PAD, Math.min(n.cy - R, n.card.y0) - GRID_PAD, Math.max(n.card.x1, n.cx + R) + GRID_PAD, Math.max(n.card.y1, n.cy + R) + GRID_PAD]);
+    function buildFreeLanes(loArr, hiArr, outerCount) {
+      const iv = loArr.map((lo, i) => [lo, hiArr[i]]).sort((a, b) => a[0] - b[0]);
+      if (!iv.length) return [];
+      const merged = [];
+      for (let i = 0; i < iv.length; i++) {
+        const lo = iv[i][0], hi = iv[i][1];
+        if (!merged.length || lo > merged[merged.length - 1][1] + 2) merged.push([lo, hi]);
+        else if (hi > merged[merged.length - 1][1]) merged[merged.length - 1][1] = hi;
+      }
+      const lanes = [];
+      for (let k = 1; k <= outerCount; k++) { const off = 16 + (k - 1) * 18; lanes.push(merged[0][0] - off); }
+      for (let i = 1; i < merged.length; i++) {
+        const a = merged[i - 1][1], b = merged[i][0], w = b - a;
+        if (w <= 10) continue;
+        let cnt = 1;
+        if (w >= 150) cnt = Math.min(6, Math.floor(w / 24));
+        else if (w >= 88) cnt = 4;
+        else if (w >= 52) cnt = 3;
+        else if (w >= 28) cnt = 2;
+        for (let ci = 1; ci <= cnt; ci++) lanes.push(a + w * ci / (cnt + 1));
+      }
+      for (let k = 1; k <= outerCount; k++) { const off = 16 + (k - 1) * 18; lanes.push(merged[merged.length - 1][1] + off); }
+      return lanes.sort((a, b) => a - b);
+    }
+    const useGrid = !fast && nodes.length <= 80 && links.length <= 100 && nodes.length >= 2;
+    const gridCtx = (function () {
+      if (!useGrid) return null;
+      const XL = buildFreeLanes(gridObs.map(r => r[0]), gridObs.map(r => r[2]), 5);
+      const YL = buildFreeLanes(gridObs.map(r => r[1]), gridObs.map(r => r[3]), 5);
+      if (XL.length < 2 || YL.length < 2) return null;
+      return { XL: XL, YL: YL, nx: XL.length, ny: YL.length };
+    })();
+    let nodePortsCache = null;
+    function getNodePorts() {
+      if (nodePortsCache) return nodePortsCache;
+      nodePortsCache = nodes.map(n => {
+        const recs = [];
+        if (!gridCtx) return recs;
+        const XL = gridCtx.XL, YL = gridCtx.YL, nx = gridCtx.nx, ny = gridCtx.ny;
+        const free = (x1, y1, x2, y2) => {
+          for (let oi = 0; oi < gridObs.length; oi++) { if (oi === n.idx) continue; if (segRectHit(x1, y1, x2, y2, gridObs[oi])) return false; }
+          return true;
+        };
+        const spread = n.classic ? 13.5 : 22.5;
+        const lats = [0, -0.55 * spread, 0.55 * spread];
+        const sides = [1, 3, 0, 2];
+        /* 底部出线：底部锚点直接竖降穿过自身名称卡片（链路层位于卡片之下，视觉上被卡片遮挡），在卡片下方进入走线 */
+        const eyBottom = Math.max(n.card.y1, n.cy + HALF - INS) + 2.5;
+        for (let si = 0; si < sides.length; si++) {
+          const side = sides[si];
+          for (let li = 0; li < lats.length; li++) {
+            const a = sideAnchor(n, side, lats[li]);
+            if (side === 1 || side === 3) {
+              const sx = side === 1 ? 1 : -1;
+              const opts = [];
+              for (let i = 0; i < nx; i++) { const d = (XL[i] - a.x) * sx; if (d > 6) opts.push([d, i]); }
+              opts.sort((p1, p2) => p1[0] - p2[0]);
+              let added = 0;
+              for (let oi = 0; oi < opts.length && added < 3; oi++) {
+                const lane = opts[oi][1];
+                if (!free(a.x, a.y, XL[lane], a.y)) continue;
+                recs.push({ kind: 'side', lane: lane, x: a.x, y: a.y, sx: sx, side: side });
+                added++;
+              }
+            } else if (side === 0) {
+              const opts = [];
+              for (let j = 0; j < ny; j++) { const d = a.y - YL[j]; if (d > 6) opts.push([d, j]); }
+              opts.sort((p1, p2) => p1[0] - p2[0]);
+              let added = 0;
+              for (let oi = 0; oi < opts.length && added < 3; oi++) {
+                const lane = opts[oi][1];
+                if (!free(a.x, a.y, a.x, YL[lane])) continue;
+                recs.push({ kind: 'top', lane: lane, x: a.x, y: a.y, sx: 0, side: side });
+                added++;
+              }
+            } else {
+              const opts = [];
+              for (let i = 0; i < nx; i++) { const d = Math.abs(XL[i] - a.x); if (d > 6) opts.push([d, i]); }
+              opts.sort((p1, p2) => p1[0] - p2[0]);
+              let added = 0;
+              for (let oi = 0; oi < opts.length && added < 3; oi++) {
+                const lane = opts[oi][1], vx = XL[lane];
+                if (!free(a.x, a.y, a.x, eyBottom) || !free(a.x, eyBottom, vx, eyBottom)) continue;
+                recs.push({ kind: 'bottom', lane: lane, x: a.x, y: a.y, ey: eyBottom, sx: 0, side: side });
+                added++;
+              }
+            }
+          }
+        }
+        return recs;
+      });
+      return nodePortsCache;
+    }
+    function bracketIdx(arr, v) {
+      let lo = -1, hi = -1;
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] <= v + 1e-6) lo = i;
+        if (arr[i] >= v - 1e-6 && hi < 0) hi = i;
+      }
+      if (lo === hi) return lo >= 0 ? [lo] : [];
+      const out = [];
+      if (lo >= 0) out.push(lo);
+      if (hi >= 0 && hi !== lo) out.push(hi);
+      return out;
+    }
+    function gridSolve(rec, base, occ) {
+      if (!gridCtx) return null;
+      occ = occ || routed;
+      const portsA = getNodePorts()[rec.a.idx], portsB = getNodePorts()[rec.b.idx];
+      if (!portsA || !portsA.length || !portsB || !portsB.length) return null;
+      const XL = gridCtx.XL, YL = gridCtx.YL, nx = gridCtx.nx, ny = gridCtx.ny;
+      const N = nx * ny * 4;
+      const dist = new Float64Array(N); dist.fill(Infinity);
+      const prev = new Int32Array(N); prev.fill(-1);
+      const startKey = new Int32Array(N); startKey.fill(-1);
+      const startPts = [];
+      const hK = [], hV = [];
+      function pushH(k, v) {
+        let i = hK.length; hK.push(k); hV.push(v);
+        while (i > 0) { const p = (i - 1) >> 1; if (hK[p] <= hK[i]) break; const tk = hK[p], tv = hV[p]; hK[p] = hK[i]; hV[p] = hV[i]; hK[i] = tk; hV[i] = tv; i = p; }
+      }
+      function popH() {
+        const topCost = hK[0], topState = hV[0];
+        const lk = hK.pop(), lv = hV.pop();
+        if (hK.length) {
+          hK[0] = lk; hV[0] = lv; let i = 0;
+          for (;;) {
+            let l = i * 2 + 1, r = l + 1, m = i;
+            if (l < hK.length && hK[l] < hK[m]) m = l;
+            if (r < hK.length && hK[r] < hK[m]) m = r;
+            if (m === i) break;
+            const tk = hK[m], tv = hV[m]; hK[m] = hK[i]; hV[m] = hV[i]; hK[i] = tk; hV[i] = tv; i = m;
+          }
+        }
+        return { key: topState, val: topCost };
+      }
+      /* v1.3.13：允许适当交叉，不再为了零交叉绕到外围大圈；交叉/转向/侧向偏好只作温和代价 */
+      const crossEq = 100, turnEq = 4.0;
+      const prefA = preferredSide(rec.a, rec.b), prefB = preferredSide(rec.b, rec.a);
+      const sidePenPx = 0.3 * base;
+      function ptsHitCost(pts) {
+        let n = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const seg = { x1: pts[i - 1].x, y1: pts[i - 1].y, x2: pts[i].x, y2: pts[i].y };
+          if (Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1) < 2.5) continue;
+          for (let ri = 0; ri < occ.length; ri++) {
+            const rs = occ[ri], hit = segCross(seg, rs);
+            if (!hit) continue;
+            if (hit.overlap) { n += 1.05; continue; }
+            if (nearEnd(hit.x, hit.y, seg) || nearEnd(hit.x, hit.y, rs)) continue;
+            n++;
+          }
+        }
+        return n * crossEq;
+      }
+      function addStart(state, cost, pts) {
+        cost += ptsHitCost(pts);
+        if (cost < dist[state] - 1e-9) {
+          dist[state] = cost; prev[state] = -2;
+          const k = startPts.length; startPts.push(pts); startKey[state] = k;
+          pushH(cost, state);
+        }
+      }
+      for (let pi = 0; pi < portsA.length; pi++) {
+        const p = portsA[pi];
+        const portPenA = (prefA >= 0 && p.side !== prefA) ? sidePenPx : 0;
+        if (p.kind === 'side') {
+          const vx = XL[p.lane], exitDir = p.sx > 0 ? 0 : 2;
+          const ys = bracketIdx(YL, p.y);
+          for (let yi = 0; yi < ys.length; yi++) {
+            const j = ys[yi], hy = YL[j], dy = Math.abs(hy - p.y);
+            const dir = dy < 0.5 ? exitDir : (hy > p.y ? 1 : 3);
+            const cost = Math.abs(vx - p.x) + dy + (dy >= 0.5 ? turnEq : 0);
+            const pts = dy < 0.5 ? [{ x: p.x, y: p.y }, { x: vx, y: p.y }] : [{ x: p.x, y: p.y }, { x: vx, y: p.y }, { x: vx, y: hy }];
+            addStart((j * nx + p.lane) * 4 + dir, cost + portPenA, pts);
+          }
+        } else if (p.kind === 'top') {
+          const hy = YL[p.lane], xs = bracketIdx(XL, p.x);
+          for (let xi = 0; xi < xs.length; xi++) {
+            const i = xs[xi], vx = XL[i], dx = Math.abs(vx - p.x);
+            const dir = dx < 0.5 ? 3 : (vx > p.x ? 0 : 2);
+            const cost = Math.abs(p.y - hy) + dx + (dx >= 0.5 ? turnEq : 0);
+            const pts = dx < 0.5 ? [{ x: p.x, y: p.y }, { x: p.x, y: hy }] : [{ x: p.x, y: p.y }, { x: p.x, y: hy }, { x: vx, y: hy }];
+            addStart((p.lane * nx + i) * 4 + dir, cost + portPenA, pts);
+          }
+        } else {
+          /* 底部端口：底部锚点 → 短竖降到卡片上沿间隙 → 横向到自由竖向走廊 → 竖向走廊向下接入第一条下方横向走廊 */
+          const vx = XL[p.lane], ey = p.ey, dx = Math.abs(vx - p.x), stub = Math.max(0, ey - p.y);
+          const hDir = vx >= p.x ? 0 : 2;
+          let added = 0;
+          for (let j = 0; j < ny && added < 2; j++) {
+            const hy = YL[j], dy = hy - ey;
+            if (dy <= 6) continue;
+            const dir = 1;
+            const turns = dx < 0.5 ? 0 : (stub >= 0.5 ? 2 : 1);
+            const cost = dx + stub + dy + turns * turnEq;
+            let pts;
+            if (dx < 0.5) pts = [{ x: p.x, y: p.y }, { x: p.x, y: hy }];
+            else if (stub < 0.5) pts = [{ x: p.x, y: p.y }, { x: vx, y: p.y }, { x: vx, y: hy }];
+            else pts = [{ x: p.x, y: p.y }, { x: p.x, y: ey }, { x: vx, y: ey }, { x: vx, y: hy }];
+            addStart((j * nx + p.lane) * 4 + dir, cost + portPenA, pts);
+            added++;
+          }
+        }
+      }
+      const edgeCache = new Map();
+      function edgeCrossEq(key, x1, y1, x2, y2) {
+        let cached = edgeCache.get(key);
+        if (cached !== undefined) return cached;
+        let cross = 0;
+        const seg = { x1: x1, y1: y1, x2: x2, y2: y2 };
+        for (let ri = 0; ri < occ.length; ri++) {
+          const rs = occ[ri];
+          const hit = segCross(seg, rs);
+          if (!hit) continue;
+          if (hit.overlap) { cross += 1.05; continue; }
+          if (nearEnd(hit.x, hit.y, rs)) continue;
+          cross++;
+        }
+        const val = cross * crossEq; edgeCache.set(key, val); return val;
+      }
+      while (hK.length) {
+        const top = popH();
+        if (top.val > dist[top.key] + 1e-7) continue;
+        const u = top.key, dir = u & 3, cell = u >> 2, ix = cell % nx, iy = (cell / nx) | 0;
+        const du = dist[u];
+        if (ix > 0) {
+          const v = ((iy * nx + (ix - 1)) * 4 + 2), w = (XL[ix] - XL[ix - 1]) + (dir !== 2 ? turnEq : 0) + edgeCrossEq('h' + ix + '_' + iy, XL[ix], YL[iy], XL[ix - 1], YL[iy]);
+          if (du + w < dist[v] - 1e-9) { dist[v] = du + w; prev[v] = u; startKey[v] = startKey[u]; pushH(dist[v], v); }
+        }
+        if (ix < nx - 1) {
+          const v = ((iy * nx + (ix + 1)) * 4 + 0), w = (XL[ix + 1] - XL[ix]) + (dir !== 0 ? turnEq : 0) + edgeCrossEq('h' + (ix + 1) + '_' + iy, XL[ix], YL[iy], XL[ix + 1], YL[iy]);
+          if (du + w < dist[v] - 1e-9) { dist[v] = du + w; prev[v] = u; startKey[v] = startKey[u]; pushH(dist[v], v); }
+        }
+        if (iy > 0) {
+          const v = (((iy - 1) * nx + ix) * 4 + 3), w = (YL[iy] - YL[iy - 1]) + (dir !== 3 ? turnEq : 0) + edgeCrossEq('v' + ix + '_' + iy, XL[ix], YL[iy], XL[ix], YL[iy - 1]);
+          if (du + w < dist[v] - 1e-9) { dist[v] = du + w; prev[v] = u; startKey[v] = startKey[u]; pushH(dist[v], v); }
+        }
+        if (iy < ny - 1) {
+          const v = (((iy + 1) * nx + ix) * 4 + 1), w = (YL[iy + 1] - YL[iy]) + (dir !== 1 ? turnEq : 0) + edgeCrossEq('v' + ix + '_' + (iy + 1), XL[ix], YL[iy], XL[ix], YL[iy + 1]);
+          if (du + w < dist[v] - 1e-9) { dist[v] = du + w; prev[v] = u; startKey[v] = startKey[u]; pushH(dist[v], v); }
+        }
+      }
+      function turnAngle(a, b) {
+        if (a === b) return 0;
+        if (((a + 2) & 3) === b) return 2;
+        return 1;
+      }
+      let bestCost = Infinity, bestState = -1, bestGoal = null;
+      for (let pi = 0; pi < portsB.length; pi++) {
+        const p = portsB[pi];
+        const goalPenB = (prefB >= 0 && p.side !== prefB) ? sidePenPx : 0;
+        if (p.kind === 'side') {
+          const lane = p.lane, vx = XL[lane], hIn = p.x > vx ? 0 : 2;
+          for (let j = 0; j < ny; j++) {
+            const hy = YL[j], dy = Math.abs(hy - p.y);
+            for (let dir = 0; dir < 4; dir++) {
+              const u = (j * nx + lane) * 4 + dir, du = dist[u];
+              if (!isFinite(du)) continue;
+              let extra, gpts;
+              if (dy < 0.5) {
+                extra = Math.abs(p.x - vx) + turnAngle(dir, hIn) * turnEq;
+                gpts = [{ x: vx, y: p.y }, { x: p.x, y: p.y }];
+              } else {
+                const vDir = p.y > hy ? 1 : 3;
+                extra = dy + Math.abs(p.x - vx) + (turnAngle(dir, vDir) + turnAngle(vDir, hIn)) * turnEq;
+                gpts = [{ x: vx, y: hy }, { x: vx, y: p.y }, { x: p.x, y: p.y }];
+              }
+              extra += goalPenB + ptsHitCost(gpts);
+              if (du + extra < bestCost) { bestCost = du + extra; bestState = u; bestGoal = gpts; }
+            }
+          }
+        } else if (p.kind === 'top') {
+          const lane = p.lane, hy = YL[lane];
+          for (let i = 0; i < nx; i++) {
+            const vx = XL[i], dx = Math.abs(p.x - vx), hDir = p.x > vx ? 0 : 2;
+            for (let dir = 0; dir < 4; dir++) {
+              const u = (lane * nx + i) * 4 + dir, du = dist[u];
+              if (!isFinite(du)) continue;
+              let extra, gpts;
+              if (dx < 0.5) {
+                extra = Math.abs(p.y - hy) + turnAngle(dir, 1) * turnEq;
+                gpts = [{ x: p.x, y: hy }, { x: p.x, y: p.y }];
+              } else {
+                extra = dx + Math.abs(p.y - hy) + (turnAngle(dir, hDir) + turnAngle(hDir, 1)) * turnEq;
+                gpts = [{ x: vx, y: hy }, { x: p.x, y: hy }, { x: p.x, y: p.y }];
+              }
+              extra += goalPenB + ptsHitCost(gpts);
+              if (du + extra < bestCost) { bestCost = du + extra; bestState = u; bestGoal = gpts; }
+            }
+          }
+        } else {
+          /* 底部端口终点：从下方横向走廊沿竖向走廊上到卡片上沿间隙，再横向到端口下方，最后短竖升回底部锚点 */
+          const vx = XL[p.lane], ey = p.ey, dx = Math.abs(p.x - vx), stub = Math.max(0, ey - p.y);
+          const hIn = p.x >= vx ? 0 : 2;
+          for (let j = 0; j < ny; j++) {
+            const hy = YL[j], dy = hy - ey;
+            if (dy <= 6) continue;
+            const uBase = (j * nx + p.lane) * 4;
+            for (let dir = 0; dir < 4; dir++) {
+              const u = uBase + dir, du = dist[u];
+              if (!isFinite(du)) continue;
+              const turns = 1 + turnAngle(dir, 3) + (stub >= 0.5 ? 1 : 0);
+              let extra = dx + stub + dy + turns * turnEq;
+              const gpts = stub >= 0.5
+                ? [{ x: vx, y: hy }, { x: vx, y: ey }, { x: p.x, y: ey }, { x: p.x, y: p.y }]
+                : [{ x: vx, y: hy }, { x: vx, y: ey }, { x: p.x, y: p.y }];
+              extra += goalPenB + ptsHitCost(gpts);
+              if (du + extra < bestCost) { bestCost = du + extra; bestState = u; bestGoal = gpts; }
+            }
+          }
+        }
+      }
+      if (bestState < 0) return null;
+      const chain = [];
+      let cur = bestState;
+      let safety = 0;
+      while (cur >= 0 && safety++ < N + 5) {
+        const cell = cur >> 2, ix = cell % nx, iy = (cell / nx) | 0;
+        chain.push({ x: XL[ix], y: YL[iy] });
+        const pr = prev[cur];
+        if (pr === -2) break;
+        cur = pr;
+      }
+      chain.reverse();
+      const sp = startPts[startKey[bestState]] || [];
+      const full = sp.concat(chain, bestGoal);
+      const simple = simplify(full);
+      if (!simple || simple.length < 2) return null;
+      return simple;
+    }
+
+    function buildCandidates(rec, idStr) {
+      const a = rec.a, b = rec.b, cx0 = a.cx, cy0 = a.cy, cx1 = b.cx, cy1 = b.cy;
+      const dx = cx1 - cx0, dy = cy1 - cy0, adx = Math.abs(dx), ady = Math.abs(dy), sx = dx >= 0 ? 1 : -1, sy = dy >= 0 ? 1 : -1;
+      const cands = [];
+      const raw = [];
+      if (adx >= ady) {
+        raw.push([[cx0, cy0], [cx0 + sx * (adx - ady), cy0], [cx1, cy1]]);       // 横 → 斜
+        raw.push([[cx0, cy0], [cx0 + sx * ady, cy0 + sy * ady], [cx1, cy1]]);       // 斜 → 横
+      } else {
+        raw.push([[cx0, cy0], [cx0, cy0 + sy * (ady - adx)], [cx1, cy1]]);           // 竖 → 斜
+        raw.push([[cx0, cy0], [cx0 + sx * adx, cy0 + sy * adx], [cx1, cy1]]);        // 斜 → 竖
+      }
+      raw.push([[cx0, cy0], [cx1, cy0], [cx1, cy1]]);                               // 横 → 竖
+      raw.push([[cx0, cy0], [cx0, cy1], [cx1, cy1]]);                               // 竖 → 横
+      for (let i = 0; i < raw.length; i++) {
+        const pts = clipDirect([{ x: raw[i][0][0], y: raw[i][0][1] }, { x: raw[i][1][0], y: raw[i][1][1] }, { x: raw[i][2][0], y: raw[i][2][1] }], a, b);
+        if (pts) cands.push({ pts: pts, kind: i });
+      }
+      /* 侧向 / 上方正交绕行：从图标侧面水平离开，绕开自身卡片与节点群；
+       满量候选含多组端口槽位 + 全局外围绕行（避开终点附近其它节点卡片），fast 仅保留 1 组 */
+      const lanes = fast ? 1 : 4;
+      const latSpreadA = a.classic ? 13.5 : 22.5, latSpreadB = b.classic ? 13.5 : 22.5;
+      /* 上下出线的并行车道：同一图标底/顶有多条链路时，各自从偏左/偏右的端口竖降/竖升再 45° 斜接或直角接目标，
+         避免都挤在中线 x=中心 上互相重叠，被挤走的链路被迫绕远 */
+      if (!fast) {
+        const laneFs = [-0.72, 0.72];
+        for (let li = 0; li < laneFs.length; li++) {
+          const la = laneFs[li] * latSpreadA;
+          if (b.cy > a.cy + 8) {
+            const sLane = sideAnchor(a, 2, la);
+            if (sLane) {
+              const bdx = Math.abs(b.cx - sLane.x), bendY = b.cy - bdx;
+              if (bendY > sLane.y + 6) {
+                const p1 = clipDirect([{ x: sLane.x, y: a.cy }, { x: sLane.x, y: bendY }, { x: b.cx, y: b.cy }], a, b);
+                if (p1) cands.push({ pts: p1, kind: 4 + li * 2 });
+              }
+              const p2 = clipDirect([{ x: sLane.x, y: a.cy }, { x: sLane.x, y: b.cy }, { x: b.cx, y: b.cy }], a, b);
+              if (p2) cands.push({ pts: p2, kind: 5 + li * 2 });
+            }
+          } else if (b.cy < a.cy - 8) {
+            const sLane = sideAnchor(a, 0, la);
+            if (sLane) {
+              const bdx = Math.abs(b.cx - sLane.x), bendY = b.cy + bdx;
+              if (bendY < sLane.y - 6) {
+                const p1 = clipDirect([{ x: sLane.x, y: a.cy }, { x: sLane.x, y: bendY }, { x: b.cx, y: b.cy }], a, b);
+                if (p1) cands.push({ pts: p1, kind: 4 + li * 2 });
+              }
+              const p2 = clipDirect([{ x: sLane.x, y: a.cy }, { x: sLane.x, y: b.cy }, { x: b.cx, y: b.cy }], a, b);
+              if (p2) cands.push({ pts: p2, kind: 5 + li * 2 });
+            }
+          }
+        }
+      }
+      const chA = [-0.92, 0.92, -0.38, 0.38], chB = [-0.92, 0.92, 0.38, -0.38];
+      /* 底部出线辅助：底部锚点竖降穿过自身名称卡片（链路在卡片下层，被卡片自然遮挡）到卡片下方，再进入走线 */
+      const eyA = Math.max(a.card.y1, a.cy + HALF - INS) + 2.5;
+      const eyB = Math.max(b.card.y1, b.cy + HALF - INS) + 2.5;
+      for (let k = 0; k < lanes; k++) {
+        const gap = 16 + k * 9;
+        const saR = sideAnchor(a, 1, chA[k] * latSpreadA), sbR = sideAnchor(b, 1, chB[k] * latSpreadB);
+        const txR = Math.max(a.card.x1, b.card.x1) + gap + (h32(idStr + 'gR' + k) % 5);
+        cands.push({ pts: simplify([saR, { x: txR, y: saR.y }, { x: txR, y: sbR.y }, sbR]), kind: 10 + k });
+        const saL = sideAnchor(a, 3, chA[(k + 1) % 4] * latSpreadA), sbL = sideAnchor(b, 3, chB[(k + 1) % 4] * latSpreadB);
+        const txL = Math.min(a.card.x0, b.card.x0) - gap - (h32(idStr + 'gL' + k) % 5);
+        cands.push({ pts: simplify([saL, { x: txL, y: saL.y }, { x: txL, y: sbL.y }, sbL]), kind: 20 + k });
+        const saU = sideAnchor(a, 0, chA[(k + 2) % 4] * latSpreadA), sbU = sideAnchor(b, 0, chB[(k + 2) % 4] * latSpreadB);
+        const tyU = Math.min(a.cy - HALF, b.cy - HALF) - gap - (h32(idStr + 'gU' + k) % 5);
+        cands.push({ pts: simplify([saU, { x: saU.x, y: tyU }, { x: sbU.x, y: tyU }, sbU]), kind: 30 + k });
+        const saD = sideAnchor(a, 2, chA[(k + 3) % 4] * latSpreadA), sbD = sideAnchor(b, 2, chB[(k + 3) % 4] * latSpreadB);
+        const tyD = Math.max(a.cy + HALF, b.cy + HALF, a.card.y1, b.card.y1) + gap + (h32(idStr + 'gD' + k) % 5);
+        if (Math.abs(saD.x - sbD.x) > 2) cands.push({ pts: simplify([saD, { x: saD.x, y: tyD }, { x: sbD.x, y: tyD }, sbD]), kind: 35 + k });
+      }
+      /* 左右对侧出线的显式斜线候选：从图标左右锚点水平出线，再以 45° 斜线/水平段接入对端锚点 */
+      {
+        const pA = preferredSide(a, b), pB = preferredSide(b, a);
+        const horizPair = (pA === 1 || pA === 3) && (pB === 1 || pB === 3) && pA !== pB;
+        if (horizPair) {
+          const sgn = pA === 1 ? 1 : -1;
+          const combos = fast ? 1 : 2;
+          for (let hi = 0; hi < combos; hi++) {
+            const latA = hi === 0 ? 0 : 0.32 * latSpreadA;
+            const latB = hi === 0 ? 0 : -0.32 * latSpreadB;
+            const saS = sideAnchor(a, pA, latA), sbS = sideAnchor(b, pB, latB);
+            const hdx = sbS.x - saS.x, hdy = sbS.y - saS.y, hadx = Math.abs(hdx), hady = Math.abs(hdy);
+            if (hadx + 1 >= hady) {
+              const hh = hadx - hady;
+              cands.push({ pts: simplify([saS, { x: saS.x + sgn * hh, y: saS.y }, sbS]), kind: 90 + hi });
+              cands.push({ pts: simplify([saS, { x: saS.x + sgn * hady, y: sbS.y }, sbS]), kind: 92 + hi });
+            }
+          }
+        }
+      }
+      /* 底部出线 → 顶部入线的显式候选：底部锚点竖降穿过自身卡片后，以直线 / 45° 斜线直接接入目标顶部（优先用于纵向链路） */
+      {
+        const yA2 = Math.max(a.card.y1, a.cy + HALF) + 2.5;
+        const bSign = a.cx >= b.cx ? 1 : -1;
+        const combos = fast ? 1 : 2;
+        for (let bi = 0; bi < combos; bi++) {
+          const latA = bi === 0 ? 0 : (b.cx >= a.cx ? 1 : -1) * 0.42 * latSpreadA;
+          const latB = bi === 0 ? 0 : bSign * 0.42 * latSpreadB;
+          const saD = sideAnchor(a, 2, latA);
+          const tbT = sideAnchor(b, 0, latB);
+          if (!saD || !tbT) continue;
+          const vdx = tbT.x - saD.x, vdy = tbT.y - saD.y;
+          if (vdy <= 2) continue;
+          if (Math.abs(vdx) < 0.15) {
+            /* 图标上下对齐：直接一条竖线连到目标顶部，途中仅从自身名称卡片下方穿过 */
+            cands.push({ pts: [{ x: saD.x, y: saD.y }, { x: tbT.x, y: tbT.y }], kind: 86 + bi });
+          } else if (yA2 < tbT.y - 2 && Math.abs(vdx) <= (tbT.y - yA2) * 0.9) {
+            const adx = Math.abs(vdx);
+            const p1 = { x: saD.x, y: yA2 };
+            const p2 = { x: tbT.x, y: yA2 + adx };
+            cands.push({ pts: simplify([saD, p1, p2, tbT]), kind: 80 + bi });
+            cands.push({ pts: simplify([saD, p1, { x: tbT.x, y: yA2 }, tbT]), kind: 82 + bi });
+          }
+        }
+      }
+      if (!fast) {
+        /* 全局外围：主干完全落在全部节点/卡片包围盒之外，供长距离链路绕开节点群 */
+        const lats = [-0.72, 0.72];
+        for (let oi = 0; oi < 2; oi++) {
+          const gap = 12 + oi * 14 + (h32(idStr + 'oG') % 5);
+          const la = lats[oi];
+          const oR = sideAnchor(a, 1, la * latSpreadA), pR = sideAnchor(b, 1, lats[1 - oi] * latSpreadB);
+          const txR = gMaxX + gap;
+          cands.push({ pts: simplify([oR, { x: txR, y: oR.y }, { x: txR, y: pR.y }, pR]), kind: 40 + oi });
+          const oL = sideAnchor(a, 3, la * latSpreadA), pL = sideAnchor(b, 3, lats[1 - oi] * latSpreadB);
+          const txL = gMinX - gap;
+          cands.push({ pts: simplify([oL, { x: txL, y: oL.y }, { x: txL, y: pL.y }, pL]), kind: 50 + oi });
+          const oU = sideAnchor(a, 0, la * latSpreadA), pU = sideAnchor(b, 0, lats[1 - oi] * latSpreadB);
+          const tyU = gMinY - gap;
+          cands.push({ pts: simplify([oU, { x: oU.x, y: tyU }, { x: pU.x, y: tyU }, pU]), kind: 60 + oi });
+          const oD = sideAnchor(a, 2, la * latSpreadA), pD = sideAnchor(b, 2, lats[1 - oi] * latSpreadB);
+          const tyD = gMaxY + gap;
+          if (Math.abs(oD.x - pD.x) > 2) cands.push({ pts: simplify([oD, { x: oD.x, y: tyD }, { x: pD.x, y: tyD }, pD]), kind: 70 + oi });
+        }
+      }
+      return cands.filter(c => c.pts && c.pts.length >= 2);
+    }
+
+    function ptSegDist2(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
+      let t = l2 > 1e-9 ? ((px - x1) * dx + (py - y1) * dy) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const qx = x1 + dx * t - px, qy = y1 + dy * t - py;
+      return qx * qx + qy * qy;
+    }
+    function segSegDist2(ax, ay, bx, by, cx, cy, dx, dy) {
+      const o = (ux, uy, vx, vy, wx, wy) => (vx - ux) * (wy - uy) - (vy - uy) * (wx - ux);
+      const d1 = o(cx, cy, dx, dy, ax, ay), d2 = o(cx, cy, dx, dy, bx, by);
+      const d3 = o(ax, ay, bx, by, cx, cy), d4 = o(ax, ay, bx, by, dx, dy);
+      if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0;
+      return Math.min(ptSegDist2(ax, ay, cx, cy, dx, dy), ptSegDist2(bx, by, cx, cy, dx, dy), ptSegDist2(cx, cy, ax, ay, bx, by), ptSegDist2(dx, dy, ax, ay, bx, by));
+    }
+    function segOrbHit(n, s) {
+      if (!n.classic) {
+        const h = HALF - INS;
+        return ptSegDist2(n.cx, n.cy, s.x1, s.y1, s.x2, s.y2) <= h * h;
+      }
+      const sq = HALF - CORNER, cr = CORNER - INS;
+      const x0 = n.cx - sq, x1 = n.cx + sq, y0 = n.cy - sq, y1 = n.cy + sq;
+      if (segRectHit(s.x1, s.y1, s.x2, s.y2, [x0, y0, x1, y1])) return true;
+      const cr2 = cr * cr;
+      const edges = [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+      for (let i = 0; i < 4; i++) {
+        const e = edges[i];
+        if (segSegDist2(s.x1, s.y1, s.x2, s.y2, e[0], e[1], e[2], e[3]) <= cr2) return true;
+      }
+      return false;
+    }
+    function scoreCandidate(rec, pts, occ) {
+      const a = rec.a, b = rec.b;
+      const lm = metrics(pts);
+      if (!lm.total) return null;
+      let ownHits = 0, obsHits = 0;
+      const ca = [a.card.x0 - 1.3, a.card.y0 - 1.3, a.card.x1 + 1.3, a.card.y1 + 1.3];
+      const cb = [b.card.x0 - 1.3, b.card.y0 - 1.3, b.card.x1 + 1.3, b.card.y1 + 1.3];
+      /* 底部端点允许从自身名称卡片下方（卡片不透明且链路在下层）直接穿过：竖直、45° 斜线或斜接后继续在卡片后穿出均可，避免为了躲自身卡片绕大弯 */
+      const lastI = pts.length - 1;
+      const aBottomExit = boundarySide(a, pts[0]) === 2 && pts[1] && pts[1].y > pts[0].y + 0.5;
+      const bBottomEntry = boundarySide(b, pts[lastI]) === 2 && pts[lastI - 1] && pts[lastI - 1].y > pts[lastI].y + 0.5;
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1], p1 = pts[i];
+        const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        if (segLen < 2.5) continue;
+        const hitA = !aBottomExit && segRectHit(p0.x, p0.y, p1.x, p1.y, ca);
+        const hitB = !bBottomEntry && segRectHit(p0.x, p0.y, p1.x, p1.y, cb);
+        if (hitA || hitB) ownHits++;
+        const minX = Math.min(p0.x, p1.x), maxX = Math.max(p0.x, p1.x), minY = Math.min(p0.y, p1.y), maxY = Math.max(p0.y, p1.y);
+        const seg = { x1: p0.x, y1: p0.y, x2: p1.x, y2: p1.y };
+        for (let oi = 0; oi < nodes.length; oi++) {
+          const o = nodes[oi];
+          if (o === a || o === b) continue;
+          const bx = nodeBoxes[oi];
+          if (maxX < bx[0] || minX > bx[2] || maxY < bx[1] || minY > bx[3]) continue;
+          if (segOrbHit(o, seg) || segRectHit(p0.x, p0.y, p1.x, p1.y, [o.card.x0 - 1.3, o.card.y0 - 1.3, o.card.x1 + 1.3, o.card.y1 + 1.3])) obsHits++;
+        }
+      }
+      let cross = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const seg = { x1: pts[i - 1].x, y1: pts[i - 1].y, x2: pts[i].x, y2: pts[i].y };
+        if (Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1) < 2.5) continue;
+        if (occ) for (let ri = 0; ri < occ.length; ri++) {
+          const rs = occ[ri];
+          const hit = segCross(seg, rs);
+          if (!hit) continue;
+          if (hit.overlap) { cross += 1.05; continue; }
+          if (nearEnd(hit.x, hit.y, seg) || nearEnd(hit.x, hit.y, rs)) continue;
+          cross++;
+        }
+      }
+      let turnPen = 0, bends = 0;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const ux = pts[i].x - pts[i - 1].x, uy = pts[i].y - pts[i - 1].y, vx = pts[i + 1].x - pts[i].x, vy = pts[i + 1].y - pts[i].y;
+        const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+        if (lu < 0.5 || lv < 0.5) continue;
+        let cosv = (ux * vx + uy * vy) / (lu * lv);
+        cosv = Math.max(-1, Math.min(1, cosv));
+        turnPen += (Math.acos(cosv) / (Math.PI / 4)) * 1.7;
+        bends++;
+      }
+      const dx = b.cx - a.cx, dy = b.cy - a.cy, base = Math.hypot(dx, dy) || 1;
+      const lenRatio = lm.total / base;
+      const excess = Math.max(0, lm.total - base);
+      /* 220px 内的绕行视为正常避让（保留低交叉观感）；超出后按平方递增惩罚，禁止为躲交叉绕整圈 */
+      const detour = Math.max(0, excess - 220);
+      const detourCost = detour * 0.9 + detour * detour * 0.003;
+      const prefA = preferredSide(a, b), prefB = preferredSide(b, a);
+      const sideMis = ((prefA >= 0 && boundarySide(a, pts[0]) !== prefA) ? 1 : 0)
+        + ((prefB >= 0 && boundarySide(b, pts[pts.length - 1]) !== prefB) ? 1 : 0);
+      /* v1.3.13：交叉只作为温和代价（约等于 80px 绕行），绕远每 px 成本明确增加，避免为躲交叉绕整圈 */
+      return { lm: lm, own: ownHits, obs: obsHits, cross: cross, bends: bends, sideMis: sideMis, score: obsHits * 6000 + ownHits * 3000 + cross * 95 + sideMis * 4 + turnPen + detourCost + lenRatio * 8.5 };
+    }
+
+    /* v1.3.13 局域网电脑“串联总线”：同一分区内多台电脑之间的互连链路，共用一条贯穿电脑图标中心的串联干线
+       （每个电脑像串联电路里的灯泡，线从左侧进、右侧出，共同落在同一条干线上），不再各自绕远 */
+    function buildLanSeriesRoutes() {
+      const busMap = new Map();
+      const groups = new Map();
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!n.pc || !n.zone) continue;
+        if (!groups.has(n.zone)) groups.set(n.zone, []);
+        groups.get(n.zone).push(n);
+      }
+      groups.forEach(function (members) {
+        if (members.length < 2) return;
+        const memberSet = new Set(members);
+        const pcLinks = links.filter(function (r) { return memberSet.has(r.a) && memberSet.has(r.b); });
+        if (!pcLinks.length) return;
+        const active = members.filter(function (n) { return pcLinks.some(function (r) { return r.a === n || r.b === n; }); });
+        if (active.length < 2) return;
+        const xs = active.map(function (n) { return n.cx; }), ys = active.map(function (n) { return n.cy; });
+        const minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs), minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+        const spanX = maxX - minX, spanY = maxY - minY;
+        let axis = '';
+        if (spanX >= spanY * 1.35 && spanX >= 90) axis = 'h';
+        else if (spanY >= spanX * 1.35 && spanY >= 90) axis = 'v';
+        else return;
+        const sorted = active.slice().sort(function (p, q) { return axis === 'h' ? (p.cx - q.cx) : (p.cy - q.cy); });
+        const vals = sorted.map(function (n) { return axis === 'h' ? n.cy : n.cx; }).sort(function (a, b) { return a - b; });
+        const mid = vals.length >> 1;
+        const rail = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+        /* 干线需穿过/贴近每个图标中心，才能形成“灯泡在线上”的串联观感；偏差过大时退回普通走线 */
+        if (sorted.some(function (n) { return Math.abs((axis === 'h' ? n.cy : n.cx) - rail) > 36; })) return;
+        /* 干线段不得撞到同一分区内非电脑节点（电脑自身作为“灯泡”允许干线从图标中心穿过） */
+        let blocked = false;
+        for (let i = 1; i < sorted.length && !blocked; i++) {
+          const p = sorted[i - 1], q = sorted[i];
+          const seg = axis === 'h' ? { x1: p.cx, y1: rail, x2: q.cx, y2: rail } : { x1: rail, y1: p.cy, x2: rail, y2: q.cy };
+          for (let oi = 0; oi < nodes.length; oi++) {
+            const o = nodes[oi]; if (memberSet.has(o)) continue;
+            if (segOrbHit(o, seg) || segRectHit(seg.x1, seg.y1, seg.x2, seg.y2, [o.card.x0 - 1.3, o.card.y0 - 1.3, o.card.x1 + 1.3, o.card.y1 + 1.3])) { blocked = true; break; }
+          }
+        }
+        if (blocked) return;
+        for (let li = 0; li < pcLinks.length; li++) {
+          const rec = pcLinks[li];
+          let p = rec.a, q = rec.b;
+          const along = function (n) { return axis === 'h' ? n.cx : n.cy; };
+          if (along(p) > along(q)) { const t = p; p = q; q = t; }
+          let pts = null;
+          if (axis === 'h') {
+            const A = sideAnchor(p, 1, 0), B = sideAnchor(q, 3, 0);
+            pts = simplify([{ x: A.x, y: A.y }, { x: A.x, y: rail }, { x: B.x, y: rail }, { x: B.x, y: B.y }]);
+          } else {
+            const A = sideAnchor(p, 2, 0), B = sideAnchor(q, 0, 0);
+            pts = simplify([{ x: A.x, y: A.y }, { x: rail, y: A.y }, { x: rail, y: B.y }, { x: B.x, y: B.y }]);
+          }
+          if (pts && pts.length >= 2) busMap.set(rec, { pts: pts, kind: 200 });
+        }
+      });
+      return busMap;
+    }
+
+    /* 走线顺序：优先布“直线/45° 直接可达且不穿any图标”的链路，且同组内先长后短；
+       被图标挡住的链路放后面，让它绕已定型的直连链路，避免它先占位把同扇区其他链路逼成大绕路 */
+    const directFree = links.map(rec => {
+      const idStr = String(rec.id || '') + '|' + rec.a.id + '|' + rec.b.id;
+      const cands = buildCandidates(rec, idStr);
+      for (let ci = 0; ci < cands.length; ci++) {
+        if (cands[ci].kind > 3) break;
+        const res = scoreCandidate(rec, cands[ci].pts, []);
+        if (res && res.obs === 0 && res.own === 0) return 1;
+      }
+      return 0;
+    });
+    const order = links.map((r, i) => i);
+    order.sort((i, j) => {
+      if (directFree[j] !== directFree[i]) return directFree[j] - directFree[i];
+      const ri = links[i], rj = links[j];
+      const di = Math.hypot(ri.b.cx - ri.a.cx, ri.b.cy - ri.a.cy), dj = Math.hypot(rj.b.cx - rj.a.cx, rj.b.cy - rj.a.cy);
+      return (dj - di) || (ri.idx - rj.idx);
+    });
+    function tieOf(idStr) { return (h32(idStr) % 997) / 997 * 0.35; }
+    function segsOf(pts) {
+      const arr = [];
+      for (let i = 1; i < pts.length; i++) {
+        if (Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) >= 2.5) arr.push({ x1: pts[i - 1].x, y1: pts[i - 1].y, x2: pts[i].x, y2: pts[i].y });
+      }
+      return arr;
+    }
+    function pickRoute(rec, occ) {
+      const a = rec.a, b = rec.b;
+      const idStr = String(rec.id || '') + '|' + a.id + '|' + b.id;
+      const tieBase = tieOf(idStr);
+      const cands = buildCandidates(rec, idStr);
+      let best = null, bestRes = null, bestScore = Infinity;
+      for (let ci = 0; ci < cands.length; ci++) {
+        const res = scoreCandidate(rec, cands[ci].pts, occ);
+        if (!res) continue;
+        const sc = res.score + tieBase + ci * 0.0007;
+        if (sc < bestScore) { bestScore = sc; best = cands[ci]; bestRes = res; }
+      }
+      if (gridCtx && !fast) {
+        const base = Math.hypot(b.cx - a.cx, b.cy - a.cy) || 1;
+        let gpts = null;
+        try { gpts = gridSolve(rec, base, occ); } catch (e) { gpts = null; }
+        if (gpts) {
+          const gres = scoreCandidate(rec, gpts, occ);
+          if (gres) {
+            const gsc = gres.score + tieBase + 0.00035;
+            if (gsc < bestScore) { bestScore = gsc; best = { pts: gpts, kind: 99 }; bestRes = gres; }
+          }
+        }
+      }
+      let pts = best ? best.pts : null;
+      if (!pts) {
+        const sa = sideAnchor(a, desiredSide(a, b), 0), sb = sideAnchor(b, desiredSide(b, a), 0);
+        pts = [{ x: sa.x, y: sa.y }, { x: sb.x, y: sb.y }];
+        bestRes = scoreCandidate(rec, pts, occ) || { lm: metrics(pts), own: 0, obs: 0, cross: 0, bends: 0, score: 0 };
+        bestScore = bestRes.score + tieBase + 0.0001;
+        best = { pts: pts, kind: 999 };
+      }
+      return { pts: pts, res: bestRes, score: bestScore, kind: best ? best.kind : 999 };
+    }
+    function occExcept(skipRec, routes) {
+      const arr = [];
+      for (let li = 0; li < links.length; li++) {
+        const rec = links[li];
+        if (rec === skipRec) continue;
+        const ch = routes.get(rec);
+        if (!ch) continue;
+        const ss = segsOf(ch.pts);
+        for (let si = 0; si < ss.length; si++) arr.push(ss[si]);
+      }
+      return arr;
+    }
+    const routes = new Map();
+    routed = [];
+    const busRoutes = buildLanSeriesRoutes();
+    busRoutes.forEach(function (v, rec) {
+      routes.set(rec, { pts: v.pts, res: null, score: 0, kind: v.kind });
+      const bs = segsOf(v.pts);
+      for (let si = 0; si < bs.length; si++) routed.push(bs[si]);
+    });
+    for (let oi = 0; oi < order.length; oi++) {
+      const rec = links[order[oi]];
+      if (busRoutes.has(rec)) continue;
+      const pick = pickRoute(rec, routed);
+      routes.set(rec, pick);
+      const ss = segsOf(pick.pts);
+      for (let si = 0; si < ss.length; si++) routed.push(ss[si]);
+    }
+    /* 拆线重布：按反向（长链路优先）与正向各迭代一轮，消除可避免的交叉与重叠 */
+    for (let pass = 0; pass < 2; pass++) {
+      let changed = 0;
+      const seq = pass === 0 ? order.slice().reverse() : order.slice();
+      for (let k = 0; k < seq.length; k++) {
+        const rec = links[seq[k]];
+        if (busRoutes.has(rec)) continue;
+        const cur = routes.get(rec);
+        const occ = occExcept(rec, routes);
+        const curRes = scoreCandidate(rec, cur.pts, occ);
+        const idStr = String(rec.id || '') + '|' + rec.a.id + '|' + rec.b.id;
+        const curTie = tieOf(idStr) + (cur.kind === 99 ? 0.00035 : 0);
+        const curScore = curRes ? curRes.score + curTie : Infinity;
+        const pick = pickRoute(rec, occ);
+        if (pick.score + 0.08 < curScore) {
+          routes.set(rec, pick);
+          changed++;
+        }
+      }
+      if (!changed) break;
+    }
+    const out = [];
+    ctx.labelPts = [];
+    for (let li = 0; li < links.length; li++) {
+      const rec = links[li], a = rec.a, b = rec.b;
+      const choice = routes.get(rec);
+      const pts = choice.pts;
+      const lm = metrics(pts);
+      const finalRes = scoreCandidate(rec, pts, occExcept(rec, routes)) || choice.res;
+      const mid = labelMidStraight(pts, lm);
+      ctx.labelPts.push(mid);
+      const sa = pts[0], sb = pts[pts.length - 1];
+      const p1 = atArc(pts, lm, lm.total / 3), p2 = atArc(pts, lm, lm.total * 2 / 3);
+      let path = 'M ' + sa.x.toFixed(1) + ' ' + sa.y.toFixed(1);
+      const outPts = [[sa.x, sa.y]];
+      for (let i = 1; i < pts.length; i++) { path += ' L ' + pts[i].x.toFixed(1) + ' ' + pts[i].y.toFixed(1); outPts.push([pts[i].x, pts[i].y]); }
+      let bendDeg = 0;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const ux = pts[i].x - pts[i - 1].x, uy = pts[i].y - pts[i - 1].y, vx = pts[i + 1].x - pts[i].x, vy = pts[i + 1].y - pts[i].y;
+        const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy); if (lu < 0.5 || lv < 0.5) continue;
+        const ang = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv)))) * 180 / Math.PI;
+        if (ang > bendDeg) bendDeg = ang;
+      }
+      out.push({
+        id: rec.id, from: a.id, to: b.id, path: path,
+        a: [sa.x, sa.y], b: [sb.x, sb.y], c1: [p1.x, p1.y], c2: [p2.x, p2.y], mid: [mid.x, mid.y],
+        pts: outPts, straight: true, series: busRoutes.has(rec),
+        sideA: rec.sideA, sideB: rec.sideB, latA: 0, latB: 0,
+        obs: finalRes.obs, own: finalRes.own, cross: finalRes.cross, bend: bendDeg, score: finalRes.score
+      });
+    }
+    return { links: out.filter(Boolean), nodeCount: nodes.length, linkCount: out.filter(Boolean).length, straight: true };
+  }
+
+  if (job.straight) return straightRouteAll();
+
   const rects = nodes.map(n => [n.card.x0 - 2, n.cy - R - 2, n.card.x1 + 2, Math.max(n.card.y1, n.cy + R) + 2]);
   const ctx = { rects: rects, labelPts: [] };
   const out = [];
@@ -1477,24 +2450,41 @@ function cyrilPureRouteAll(job) {
 }
 
 
+const CYRIL_PC_TYPES = new Set(['pc', 'laptop', 'mobile', 'client']);
+function cyrilIsPcNode(n) { return !!(n && n.type && CYRIL_PC_TYPES.has(n.type)); }
+function cyrilZoneKeyOfNode(n) {
+  const zones = state.zones || []; let best = '', bestArea = Infinity;
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i]; if (!z) continue;
+    if (n.x >= z.x && n.x <= z.x + z.w && n.y >= z.y && n.y <= z.y + z.h) {
+      const area = (Number(z.w) || 0) * (Number(z.h) || 0);
+      if (area < bestArea) { bestArea = area; best = z.id || ''; }
+    }
+  }
+  return best;
+}
+function cyrilRouteNodeSnap(n) {
+  return { id: n.id, x: n.x, y: n.y, classic: nodeUsesClassicOrb(n), hasBadge: nodeHasBadgeRow(n), pc: cyrilIsPcNode(n) ? 1 : 0, zone: cyrilZoneKeyOfNode(n) };
+}
 function cyrilRouteJobSnapshot(nm, linksArr) {
   const nodes = [];
   state.nodes.forEach(n => {
     if (!n) return;
-    nodes.push({ id: n.id, x: n.x, y: n.y, classic: nodeUsesClassicOrb(n), hasBadge: nodeHasBadgeRow(n) });
+    nodes.push(cyrilRouteNodeSnap(n));
   });
   const links = [];
   (linksArr || []).forEach(l => {
     if (!l || !nm || !nm.has(l.from) || !nm.has(l.to) || l.from === l.to) return;
     links.push({ id: l.id, from: l.from, to: l.to });
   });
-  return { nodes: nodes, links: links };
+  const straight = (typeof isStraightRoute === 'function' && isStraightRoute());
+  return { nodes: nodes, links: links, straight: straight };
 }
 function cyrilRouteLayoutSig(nm, linksArr) {
-  let s = '';
+  let s = (typeof isStraightRoute === 'function' && isStraightRoute()) ? 'S|' : 'C|';
   state.nodes.forEach(n => {
     if (!n) return;
-    s += n.id + ',' + n.x.toFixed(1) + ',' + n.y.toFixed(1) + ',' + (nodeUsesClassicOrb(n) ? 1 : 0) + ',' + (nodeHasBadgeRow(n) ? 1 : 0) + ';';
+    s += n.id + ',' + n.x.toFixed(1) + ',' + n.y.toFixed(1) + ',' + (nodeUsesClassicOrb(n) ? 1 : 0) + ',' + (nodeHasBadgeRow(n) ? 1 : 0) + ',' + (cyrilIsPcNode(n) ? 1 : 0) + ',' + cyrilZoneKeyOfNode(n) + ';';
   });
   s += '|';
   (linksArr || []).forEach(l => {
@@ -1506,25 +2496,29 @@ function cyrilRouteLayoutSig(nm, linksArr) {
 function cyrilRouteNeedsPure(nm, linksArr) {
   const n = nm ? nm.size : 0;
   const m = linksArr ? linksArr.length : 0;
+  if (typeof isStraightRoute === 'function' && isStraightRoute()) return n <= 512 && m <= 1024;
   return n <= 72 && m <= 140;
 }
 function cyrilGeomFromPureRoute(r) {
   if (!r) return null;
   const a = { x: r.a[0], y: r.a[1] }, b = { x: r.b[0], y: r.b[1] };
   const c1 = { x: r.c1[0], y: r.c1[1] }, c2 = { x: r.c2[0], y: r.c2[1] };
+  const pts = Array.isArray(r.pts) && r.pts.length >= 2 ? r.pts.map(p => ({ x: p[0], y: p[1] })) : null;
   return {
     a: a, b: b, c1: c1, c2: c2, path: r.path,
     dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
     mid: { x: r.mid[0], y: r.mid[1] },
     bend: r.bend, sideA: r.sideA, sideB: r.sideB,
+    pts: pts, straight: !!r.straight, cross: r.cross, own: r.own, obs: r.obs,
     routeSrc: 'pure'
   };
 }
 function cyrilRouteRunLocal(nm, linksArr, quality) {
   const t0 = performance.now();
+  const straight = (typeof isStraightRoute === 'function' && isStraightRoute());
   const job = cyrilRouteJobSnapshot(nm, linksArr);
-  job.fast = quality !== 'full';
-  job.lite = quality === 'lite';
+  if (straight) { job.straight = true; job.fast = quality !== 'full'; job.lite = false; }
+  else { job.fast = quality !== 'full'; job.lite = quality === 'lite'; }
   const out = cyrilPureRouteAll(job);
   const geoms = new Map();
   (out && out.links ? out.links : []).forEach(r => {
@@ -1667,6 +2661,7 @@ function linksGeomBBox() {
     if (!g) return;
     add(g.a.x, g.a.y, 8); add(g.b.x, g.b.y, 8);
     add(g.c1.x, g.c1.y, 8); add(g.c2.x, g.c2.y, 8);
+    if (g.pts) for (let i = 0; i < g.pts.length; i++) add(g.pts[i].x, g.pts[i].y, 8);
     if (g.mid) add(g.mid.x, g.mid.y, 72);
   });
   if (!isFinite(x0)) return null;
@@ -1819,9 +2814,34 @@ function updateLinkHint() {
   el.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6"/></svg><span>${txt}</span><span class="kbd">Esc 退出</span>`;
   el.hidden = false;
 }
+function isStraightRoute() { return state.routeMode === 'straight'; }
+function syncStraightModeUI() {
+  const b = $('#straightModeBtn'); if (!b) return;
+  const on = isStraightRoute();
+  b.classList.toggle('active', on);
+  b.setAttribute('aria-pressed', String(on));
+}
+function toggleStraightRoute() { setStraightRoute(!isStraightRoute()); }
+function setStraightRoute(enabled) {
+  const next = enabled ? 'straight' : 'curve';
+  if ((isStraightRoute() ? 'straight' : 'curve') === next) { syncStraightModeUI(); return; }
+  state.routeMode = next;
+  if (typeof perfState !== 'undefined' && perfState) {
+    perfState.routeSig = ''; perfState.routeQuality = ''; perfState.routeGeoms = null;
+    if (perfState.routePendingSig) { perfState.routeToken = (perfState.routeToken || 0) + 1; perfState.routePendingSig = ''; }
+  }
+  if (typeof linkGeomCache !== 'undefined') linkGeomCache.clear();
+  syncStraightModeUI();
+  renderLinks(); syncSelectionClasses(); ensureLinksFrame(true);
+  if (typeof applyLinkMetricsDOM === 'function') applyLinkMetricsDOM();
+  if (typeof renderInspector === 'function') renderInspector();
+  persistSoon();
+  toast(next === 'straight' ? '已切换为直线走线：横 / 竖 / 45° 斜线' : '已恢复曲线走线', 'info', 2000);
+}
 function syncToolUI() {
   $$('#canvasTools [data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === state.tool));
   const c = $('#canvas'); if (c) c.classList.toggle('tool-link', state.tool === 'link');
+  syncStraightModeUI();
   syncNodeLinkSource(); updateLinkHint();
 }
 function setTool(tool) {
@@ -2077,9 +3097,9 @@ function onNodePointerDown(e) {
   e.stopPropagation();
   if (state.tool === 'link') { e.preventDefault(); handleLinkModeClick(node.id); return; }
   const mobile = isMobileLayout();
-  /* 单击未聚焦的节点：只聚焦图标（高亮 + 相邻链路流量细节），不展开详情；已聚焦后再点才展开 */
+  /* 单击未聚焦的节点：只聚焦图标（高亮 + 相邻链路流量细节），不展开详情；已聚焦后再点才展开。
+     聚焦延迟到 pointerup（未拖动时）执行：避免按下瞬间就触发大范围聚焦重绘拖慢拖拽/长按，也避免拖别的节点时误切换聚焦。 */
   const wasFocused = state.focusNodeId === node.id;
-  if (!wasFocused) focusNode(node.id);
   nodeDrag = { id: node.id, el, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: node.x, oy: node.y, moved: false, mobile, wasFocused, raf: 0, lp: false, lpTimer: 0 };
   try { el.setPointerCapture(e.pointerId); } catch (err) {}
   /* 按住 420ms 不动 → 进入拖拽引出连线；在这之前移动则按普通拖拽移动节点处理 */
@@ -2132,8 +3152,9 @@ function onNodePointerUp(e, cancelled) {
     if (d.mobile) { const n = findNode(d.id); if (n) toast(`已移动「${n.name}」`, 'success', 1300); }
   } else {
     d.el.style.transform = '';
-    /* 点击已聚焦的同一个图标 → 展开右侧详情栏（首次点击在 pointerdown 只做聚焦） */
+    /* 点击已聚焦的同一个图标 → 展开右侧详情栏；首次点击/轻触则只聚焦图标 */
     if (d.wasFocused) selectNode(d.id);
+    else focusNode(d.id);
   }
 }
 
@@ -2311,7 +3332,7 @@ function bindCanvasEvents() {
   $('#canvasTools').addEventListener('click', e => {
     const tb = e.target.closest('[data-tool]');
     if (tb) { setTool(tb.dataset.tool); return; }
-    if (e.target.closest('#autoLayoutBtn')) { autoLayout(); return; }
+    if (e.target.closest('#straightModeBtn')) { toggleStraightRoute(); return; }
     if (e.target.closest('#fitViewBtn')) { fitView(true); return; }
     if (e.target.closest('#deleteSelBtn')) { deleteSelection(); return; }
   });

@@ -7,20 +7,20 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 
 # 定位 JDK（javac）；d8 / apksigner 需要 java 可执行文件
 if ! command -v javac >/dev/null 2>&1; then
-  for d in "${JAVA_HOME:-}" "$HOME/jdk-17.0.21+9" /usr/lib/jvm/java-17-openjdk-amd64 /usr/lib/jvm/java-11-openjdk-amd64; do
+  for d in "${JAVA_HOME:-}" /home/user/jdk-17.0.21+9 /usr/lib/jvm/java-17-openjdk-amd64 /usr/lib/jvm/java-11-openjdk-amd64; do
     if [ -n "$d" ] && [ -x "$d/bin/javac" ]; then export JAVA_HOME="$d"; export PATH="$d/bin:$PATH"; break; fi
   done
 fi
 if ! command -v javac >/dev/null 2>&1; then echo "javac not found; set JAVA_HOME to a JDK 11+ installation" >&2; exit 1; fi
 export PATH="$JAVA_HOME/bin:$PATH"
-SDK="${ANDROID_SDK_ROOT:-$HOME/android-sdk}"
+SDK="${ANDROID_SDK_ROOT:-/home/user/android-sdk}"
 BT="${BUILD_TOOLS_DIR:-$SDK/build-tools/34.0.0}"
 PLATFORM="${ANDROID_PLATFORM:-$SDK/platforms/android-34/android.jar}"
 OUT_APK="${OUT_APK:-$ROOT/../CyrilInfo.apk}"
-VERSION_CODE="${VERSION_CODE:-10}"
-VERSION_NAME="${VERSION_NAME:-1.3.6}"
+VERSION_CODE="${VERSION_CODE:-17}"
+VERSION_NAME="${VERSION_NAME:-1.3.13}"
 KEYSTORE="${KEYSTORE:-$ROOT/signing/cyrilinfo-release.jks}"
-KS_PASS="${KS_PASS:-cyrilinfo-dev}"
+KS_PASS="${KS_PASS:-cyrilinfo2026}"
 KEY_ALIAS="${KEY_ALIAS:-cyrilinfo}"
 
 WORK="$ROOT/build_out"

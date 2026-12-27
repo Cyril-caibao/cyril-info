@@ -64,13 +64,21 @@ async def main():
             await page.select_option('#modeSelect', 'normal'); await page.wait_for_timeout(1300)
             assert await page.locator('#modeBanner').is_hidden()
             assert await page.locator('.sim-control.mode-normal').count() == 1
-            step='zoom + auto layout'
+            step='zoom + straight routing toggle'
             z0 = await page.locator('#zoomValue').inner_text(); await page.click('#zoomInBtn'); await page.wait_for_timeout(200)
             z1 = await page.locator('#zoomValue').inner_text(); assert z0 != z1, (z0,z1)
             await page.click('#zoomValue'); await page.wait_for_timeout(200); assert await page.locator('#zoomValue').inner_text() == '100%'
-            await page.click('#autoLayoutBtn'); await page.wait_for_timeout(500)
-            zfit = await page.locator('#zoomValue').inner_text(); print('zoom:', z0, z1, '| after autolayout fit:', zfit)
-            assert await page.locator('#toastRoot .toast', has_text='自动整理').count() >= 1
+            assert await page.locator('#autoLayoutBtn').count() == 0, '自动整理布局入口应已删除'
+            await page.click('#fitViewBtn'); await page.wait_for_timeout(300)
+            zfit = await page.locator('#zoomValue').inner_text(); print('zoom:', z0, z1, '| after fit view:', zfit)
+            await page.click('#straightModeBtn'); await page.wait_for_timeout(550)
+            assert await page.locator('#straightModeBtn').get_attribute('aria-pressed') == 'true'
+            assert await page.locator('#toastRoot .toast', has_text='直线走线').count() >= 1
+            st_d = await page.locator('#linksRoot .link-base').first.get_attribute('d')
+            assert ' C ' not in st_d and ' L ' in st_d, st_d
+            await page.click('#straightModeBtn'); await page.wait_for_timeout(500)
+            assert await page.locator('#straightModeBtn').get_attribute('aria-pressed') == 'false'
+            assert await page.locator('#toastRoot .toast', has_text='恢复曲线走线').count() >= 1
             step='add nodes and link'
             await page.click('.cat-tab[data-cat="all"]')
             await page.locator('.lib-card[data-lib-key="router"]').click(); await page.wait_for_timeout(350)
@@ -89,7 +97,7 @@ async def main():
             # Esc 退出连线模式后，在画布上点击刚创建的链路打开检查器
             await page.keyboard.press('Escape'); await page.wait_for_timeout(220)
             assert await page.locator('#canvasTools [data-tool="select"].active').count() == 1
-            # 自动整理后新增节点距离较近，先把「应用服务器-01」拖开一段，让新链路完整露出（真实使用中也可拖动节点查看链路）
+            # 新增节点与原有节点较近，先把「应用服务器-01」拖开一段，让新链路完整露出（真实使用中也可拖动节点查看链路）
             nb = await page.locator('.node', has_text='应用服务器-01').locator('.node-orb').bounding_box()
             await page.mouse.move(nb['x'] + nb['width'] / 2, nb['y'] + nb['height'] / 2); await page.mouse.down()
             await page.mouse.move(nb['x'] + nb['width'] / 2 + 210, nb['y'] + nb['height'] / 2 + 70, steps=8); await page.mouse.up()

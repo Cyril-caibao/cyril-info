@@ -864,3 +864,40 @@ body.interacting .link-group.traffic-live .link-particles{display:none!important
 /* v1.3.6：节点拖拽/平移手势期间，聚焦链路的发光滤镜与流动虚线同样降载，避免每帧重绘 SVG 滤镜 */
 body.interacting .world .link-group.traffic-live .link-base{filter:none!important}
 body.interacting .world .link-group.traffic-live .link-flow{display:none!important}
+
+/* 链路带宽/基准流量受限提示 */
+.form-hint.hot{color:#fda4af;border-color:rgba(251,113,133,.35);background:rgba(251,113,133,.08)}
+.form-hint.warn{color:#fcd34d;border-color:rgba(251,191,36,.32);background:rgba(251,191,36,.07)}
+.form-hint b{color:inherit;font-weight:700}
+.form-hint .ghost-btn{margin-top:4px}
+
+/* 域分区：标题内显示域名与 IP，右侧详情显示域名/IP 卡片与编辑字段 */
+.zone-title-wrap{display:flex;flex-direction:column;min-width:0;gap:1px}
+.zone.zone-domain .zone-head{height:auto;min-height:30px;padding-top:4px;padding-bottom:4px;align-items:center}
+.zone-domain-line{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:9px;line-height:1.3;color:#cbd5e1;min-width:0;overflow:hidden;white-space:nowrap}
+.zone-domain-line .zd-item{display:inline-flex;align-items:center;gap:3px;min-width:0;overflow:hidden}
+.zone-domain-line em{font-style:normal;font-size:8.3px;letter-spacing:.02em;color:color-mix(in srgb,var(--zc) 72%,#e2e8f0);opacity:.95;flex:0 0 auto}
+.zone-domain-line b{font-weight:600;font-size:9.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e8f2ff}
+.zone-domain-line .zd-item.empty b{color:#8ea3bd;opacity:.75;font-weight:500}
+.zone-domain-line .zd-ip{color:color-mix(in srgb,var(--zc) 38%,#e8f2ff)}
+.zone-domain-card{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.zone-domain-card .zdc-item{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--zc) 8%,rgba(7,15,28,.45));border:1px solid color-mix(in srgb,var(--zc) 26%,transparent);min-width:0}
+.zone-domain-card em{display:block;font-style:normal;font-size:9px;letter-spacing:.08em;color:color-mix(in srgb,var(--zc) 72%,#e2e8f0);margin-bottom:3px}
+.zone-domain-card b{display:block;font-family:var(--font-mono);font-size:11.5px;color:#f3e8ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zone-domain-card b.empty{color:#8ea3bd;font-weight:500}
+@media(max-width:760px){
+  .zone.zone-domain .zone-head{min-height:27px;padding-top:3px;padding-bottom:3px}
+  .zone-domain-line{font-size:8px;gap:6px}
+  .zone-domain-line b{font-size:8.4px}
+  .zone-domain-line em{font-size:7.6px}
+  .zone-domain-card{grid-template-columns:1fr}
+}
+html[data-theme="light"] .zone-domain-line{color:#334155}
+html[data-theme="light"] .zone-domain-line em{color:color-mix(in srgb,var(--zc) 75%,#0f172a)}
+html[data-theme="light"] .zone-domain-line b{color:#1e293b}
+html[data-theme="light"] .zone-domain-line .zd-item.empty b{color:#64748b}
+html[data-theme="light"] .zone-domain-line .zd-ip{color:color-mix(in srgb,var(--zc) 50%,#1e293b)}
+html[data-theme="light"] .zone-domain-card .zdc-item{background:#fdf4ff;border-color:color-mix(in srgb,var(--zc,#e879f9) 28%,#e2e8f0)}
+html[data-theme="light"] .zone-domain-card em{color:color-mix(in srgb,var(--zc,#e879f9) 75%,#0f172a)}
+html[data-theme="light"] .zone-domain-card b{color:#1e293b}
+html[data-theme="light"] .zone-domain-card b.empty{color:#64748b}

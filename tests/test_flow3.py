@@ -1,4 +1,4 @@
-import asyncio, json, base64, os, re
+import asyncio, re, json, base64, os, re
 from playwright.async_api import async_playwright
 URL='http://127.0.0.1:8866/CyrilInfo.html'
 ROOT=os.path.dirname(os.path.abspath(__file__))
@@ -55,7 +55,7 @@ async def main():
             }""")
             await page.click('#exportPdfBtn'); await page.wait_for_timeout(350)
             pr = await page.evaluate("window.__printed"); print('native print:', pr)
-            assert pr and pr['job'].startswith('CyrilInfo_Report_自研网关-01_20261226') and pr['len'] > 15000
+            assert pr and re.match(r'^CyrilInfo_Report_自研网关-01_\d{8}', pr['job']) and pr['len'] > 15000, pr
             assert await page.locator('#toastRoot .toast', has_text='系统打印面板').count() >= 1
             await page.evaluate("window.CyrilNative.printReport = () => 'ERR:打印服务不可用'")
             await page.click('#exportPdfBtn'); await page.wait_for_timeout(300)

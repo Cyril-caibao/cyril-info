@@ -8,9 +8,7 @@ from PIL import Image, ImageDraw
 import cairosvg
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-REF = os.environ.get('CYRIL_REF_IMAGE', os.path.join(ROOT, 'fixtures', 'icon-reference.png'))
-if not os.path.exists(REF):
-    raise SystemExit('请通过环境变量 CYRIL_REF_IMAGE 指定 1536×1536 图标参考图后重试')
+REF = '/home/user/.doubao/agent_mode/workspace/.sessions/38461993720327426/attachments/attachment_1798259551_0'
 SHOTS = os.path.join(ROOT, 'shots'); os.makedirs(SHOTS, exist_ok=True)
 
 # ---------- 1) PNG 导出（按参考图原样） ----------

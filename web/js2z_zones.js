@@ -15,17 +15,23 @@ function zoneIconSvg(type) {
     server: '<rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01M12 6.5h5M12 17.5h5"/>',
     office: '<rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/>',
     ops: '<path d="M4 6h16v12H4z"/><path d="m7 10 3 2-3 2M12 14h5"/>',
+    domain: '<circle cx="12" cy="6" r="2.4"/><circle cx="5.5" cy="17.5" r="2.4"/><circle cx="18.5" cy="17.5" r="2.4"/><path d="M10.7 8.2 6.8 15.2M13.3 8.2l3.9 7M8 17.5h8"/>',
     security: '<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/>',
     custom: '<rect x="3" y="3" width="18" height="18" rx="4" stroke-dasharray="3 3"/><path d="M12 8v8M8 12h8"/>'
   };
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${map[type] || map.custom}</svg>`;
 }
+function zoneDomainLineHTML(zone) {
+  const dv = String(zone.domain || '').trim(), iv = String(zone.ip || '').trim();
+  return `<span class="zone-domain-line"><span class="zd-item${dv ? '' : ' empty'}"><em>域名</em><b class="zd-name">${esc(dv || '未填写')}</b></span><span class="zd-item${iv ? '' : ' empty'}"><em>IP</em><b class="zd-ip">${esc(iv || '未填写')}</b></span></span>`;
+}
 function zoneMarkup(zone) {
   const t = zoneTypeOf(zone.type);
   const selected = state.selectedKind === 'zone' && state.selectedId === zone.id;
+  const isDomain = zone.type === 'domain';
   return `<div class="zone zone-${zone.type} ${selected ? 'selected' : ''}" data-zone-id="${esc(zone.id)}" style="left:${zone.x}px;top:${zone.y}px;width:${zone.w}px;height:${zone.h}px;--zc:${t.color};--zc-soft:${hexToRgba(t.color, 0.11)};--zc-line:${hexToRgba(t.color, 0.42)}">
     <div class="zone-head" title="拖拽移动分区；点击选中">
-      <span class="zone-tag">${zoneIconSvg(zone.type)}<b class="zone-name">${esc(zone.name)}</b></span>
+      <span class="zone-tag">${zoneIconSvg(zone.type)}<span class="zone-title-wrap"><b class="zone-name">${esc(zone.name)}</b>${isDomain ? zoneDomainLineHTML(zone) : ''}</span></span>
       <span class="zone-meta"><span class="zone-kind">${esc(t.label)}</span><span class="zone-count" data-zone-count="${esc(zone.id)}">0 节点</span></span>
     </div>
     <div class="zone-foot">${zone.notes ? esc(zone.notes) : esc(t.desc)}</div>
@@ -78,7 +84,7 @@ async function addZone(type) {
   selectZone(zone.id);
   primeHistory(); persistSoon();
   if (isMobileLayout()) { state.mobileLibraryOpen = false; state.mobileInspectorOpen = true; syncDrawers(); }
-  toast(`已添加「${zone.name}」：拖拽标题移动，右下角可调整大小`, 'success', 2800);
+  toast(key === 'domain' ? `已添加「${zone.name}」：在右侧填写域名与 IP` : `已添加「${zone.name}」：拖拽标题移动，右下角可调整大小`, 'success', 2800);
   return zone;
 }
 async function deleteZone(id) {
@@ -115,9 +121,17 @@ function zoneInspectorHTML(zone) {
       <div class="zh-main"><b>${esc(zone.name)}</b><span>${esc(t.desc)}</span></div>
       <div class="zh-count"><b>${inside.length}</b><span>区内节点</span></div>
     </div>
+    ${zone.type === 'domain' ? `<div class="zone-domain-card" aria-label="域名与 IP">
+      <div class="zdc-item"><em>域名</em><b id="zoneDomainEcho" class="${zone.domain ? '' : 'empty'}">${esc(zone.domain || '未填写')}</b></div>
+      <div class="zdc-item"><em>IP 地址</em><b id="zoneIpEcho" class="${zone.ip ? '' : 'empty'}">${esc(zone.ip || '未填写')}</b></div>
+    </div>` : ''}
     <div class="form-section-label">分区属性</div>
     <div class="field"><label for="zoneNameInput">分区名称</label><input id="zoneNameInput" data-zone-field="name" maxlength="30" value="${esc(zone.name)}" autocomplete="off" placeholder="如 DMZ 隔离区"></div>
     <div class="field"><label for="zoneTypeSelect">分区类型</label><select id="zoneTypeSelect" data-zone-field="type">${typeOpts}</select></div>
+    ${zone.type === 'domain' ? `<div class="zone-domain-fields">
+      <div class="field"><label for="zoneDomainInput">域名 <span class="opt">显示在分区标题与评估报告中</span></label><input id="zoneDomainInput" data-zone-field="domain" maxlength="60" value="${esc(zone.domain)}" autocomplete="off" placeholder="如 corp.example.com"></div>
+      <div class="field"><label for="zoneIpInput">IP 地址 <span class="opt">域控制器 / 域服务 IP</span></label><input id="zoneIpInput" data-zone-field="ip" maxlength="60" value="${esc(zone.ip)}" autocomplete="off" placeholder="如 10.10.60.5"></div>
+    </div>` : ''}
     <div class="field"><label for="zoneNotesInput">分区说明 <span class="opt">选填，显示在分区底部并写入报告</span></label><textarea id="zoneNotesInput" data-zone-field="notes" maxlength="220" placeholder="如：对外发布 Web 与邮件服务，仅允许 443 从边界进入。">${esc(zone.notes)}</textarea></div>
     <p class="form-hint">位置 (${Math.round(zone.x)}, ${Math.round(zone.y)}) · 尺寸 ${zone.w} × ${zone.h} px · 在画布中拖拽分区标题移动，拖拽右下角手柄调整大小。</p>
     <div class="vuln-list-head" style="margin-top:14px"><h4>区内资产 <span>${inside.length} 个</span></h4></div>
@@ -142,6 +156,18 @@ function handleZoneFieldInput(el, isChange) {
     const zEl = document.querySelector(`.zone[data-zone-id="${CSS.escape ? CSS.escape(zone.id) : zone.id}"]`);
     if (zEl) { const nm = zEl.querySelector('.zone-name'); if (nm) nm.textContent = zone.name; }
     const et = $('#zoneTitle'); if (et) et.textContent = zone.name || '输入分区名称…';
+    persistSoon(); return;
+  }
+  if (field === 'domain' || field === 'ip') {
+    const raw = el.value.slice(0, 60), val = raw.trim();
+    zone[field] = raw;
+    const zEl = document.querySelector(`.zone[data-zone-id="${CSS.escape ? CSS.escape(zone.id) : zone.id}"]`);
+    if (zEl) {
+      const dv = zEl.querySelector(field === 'domain' ? '.zd-name' : '.zd-ip');
+      if (dv) { dv.textContent = val || '未填写'; const it = dv.closest('.zd-item'); if (it) it.classList.toggle('empty', !val); }
+    }
+    const echo = $(field === 'domain' ? '#zoneDomainEcho' : '#zoneIpEcho');
+    if (echo) { echo.textContent = val || '未填写'; echo.classList.toggle('empty', !val); }
     persistSoon(); return;
   }
   if (field === 'notes') {

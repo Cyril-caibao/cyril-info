@@ -1,17 +1,17 @@
 # CyrilInfo · 网络拓扑绘制与漏洞评估（Android）
 
-**版本**：1.3.6（versionCode 10）　**包名**：`com.cyril.info`　**应用名**：CyrilInfo
-**交付文件**：`CyrilInfo.apk`（约 253 KB）　**系统要求**：Android 8.0（API 26）及以上，targetSdk 34　**开源协议**：[MIT](LICENSE)　**仓库**：https://github.com/Cyril-caibao/cyril-info
+**版本**：1.3.13（versionCode 17）　**包名**：`com.cyril.info`　**应用名**：CyrilInfo
+**交付文件**：`CyrilInfo.apk`（约 273 KB）　**系统要求**：Android 8.0（API 26）及以上，targetSdk 34　**开源协议**：[MIT](LICENSE)　**仓库**：https://github.com/Cyril-caibao/cyril-info
 
 CyrilInfo 是一款**完全离线**的 Android 网络拓扑工作台：在无限画布上拖拽动态图标绘制网络拓扑，用**分区**组织 DMZ、内网、服务器区等安全域，把网关、防火墙、服务器等节点具体到**操作系统档案与当前权限**并自动匹配**历史漏洞线索**，实时查看**应用内仿真流量**，上传自定义动态图标，为每个目标节点归档 PoC / 验证材料，并一键生成漏洞评估报告（导出 HTML / Markdown，或调用系统打印「另存为 PDF」）。
 
-> 界面与按钮均为中文；主界面为纯本地应用，不申请任何 Android 权限，也不发送任何网络请求。v1.3.6 与 v1.3.5 / v1.3.4 / v1.3.3 / v1.3.2 / v1.3.1 / v1.3.0 / v1.2.0 / v1.1.0 / v1.0.0 使用相同包名与签名，可直接覆盖升级。
+> 界面与按钮均为中文；主界面为纯本地应用，不申请任何 Android 权限，也不发送任何网络请求。v1.3.13 与 v1.3.12 / v1.3.11 / v1.3.10 / v1.3.9 / v1.3.8 / v1.3.7 / v1.3.6 / v1.3.5 / v1.3.4 / v1.3.3 / v1.3.2 / v1.3.1 / v1.3.0 / v1.2.0 / v1.1.0 / v1.0.0 使用相同包名与签名，可直接覆盖升级。
 
 ---
 
-## 界面截图
+## 界面截图（历史参考）
 
-| 总部园区 · 核心业务网（暗色线框） | 经典企业网络 · DMZ 与内网分区（白底图标） |
+| 总部园区 · 核心业务网（v1.3.6 截图） | 经典企业网络 · DMZ 与内网分区（v1.3.6 截图） |
 |---|---|
 | ![总部园区 · 核心业务网](docs/screenshots/campus-v1.3.6.jpg) | ![经典企业网络 · DMZ 与内网分区](docs/screenshots/classic-v1.3.6.jpg) |
 
@@ -22,13 +22,74 @@ CyrilInfo 是一款**完全离线**的 Android 网络拓扑工作台：在无限
 1. 将 `CyrilInfo.apk` 发送到 Android 手机并点击安装；系统提示「未知来源 / 外部来源应用」时，允许当前文件管理器或浏览器安装即可。
 2. 应用无任何运行时权限弹窗；首次启动直接进入内置模板「总部园区 · 核心业务网」。
 3. 签名信息（自签名开发证书，APK Signature Scheme v2 + v3）：
-   - 正式发布 APK 证书 Subject：`CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`
-   - 正式发布 APK 证书 SHA-256：`cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`
-   - **本开源仓库不包含正式发布签名密钥与口令**。从源码执行 `android/build.sh` 时，未指定密钥会在本地 `android/signing/` 自动生成开发签名（可用 `KEYSTORE` / `KS_PASS` / `KEY_ALIAS` 指定自己的密钥）；本地开发签名与正式发布包签名不同，不能直接覆盖安装正式版。
+   - Subject：`CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`
+   - 证书 SHA-256：`cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`
+   - 后续升级包请使用同仓库 `android/signing/cyrilinfo-release.jks` 签名（alias `cyrilinfo`，密码 `cyrilinfo2026`），否则系统会视为不同应用。
 
 ---
 
 ## 2. 版本新增能力
+
+### v1.3.13 新增与修复
+
+| 需求 / 问题 | 实现 |
+|---|---|
+| 直线走线仍为躲交叉绕一大圈（用户 20 链路空白画布截图） | 复现用户新截图的 12 节点 / 20 链路布局（含 4 台电脑与 5 条电脑互连、域分区 z-inet / z-lan）：v1.3.12 下 `路由器→摄像头` 被逼走全局外围大回环 1932px（欧氏距离的 3.0 倍）、`路由器→NAS` 1171px（1.87 倍）、`PC-02→打印机` 644px（1.94 倍）、`kali→打印机` 1385px（1.33 倍），与用户截图中左侧 / 右侧 / 底部外圈大回环一致。根因：`scoreCandidate()` 交叉罚分 `95` 相对长度项 `lenRatio×8.5` 过重（躲一次交叉愿意多绕上千像素）；`gridSolve()` 交叉当量 `110×base/12` 与侧向偏好罚分 `1.1×base` 同样极大；候选中的全局外围绕行（kind 40–75）和外侧 5 条自由走廊被优先选中。v1.3.13 将评分改为「小范围避让优先、大绕行让位交叉」：`220px` 以内的绕行视为正常避让不额外罚分，超出部分按 `0.9×d + 0.003×d²` 递增重罚；交叉保持 `95`；网格交叉当量降为 `100`、转向 `4.0`、侧向偏好 `0.3×base`；障碍 / 自身卡片穿透硬约束（6000 / 3000）保持不变。修复后同布局：`路由器→摄像头` 1932→622px（0.97 倍欧氏）、`路由器→NAS` 1171→902px（1.44 倍）、`PC-02→打印机` 644→263px（0.79 倍）、`kali→打印机` 1385→1134px（1.09 倍）；所有路径点均落在节点包围盒 +70px 内，不再走全局外围；允许 7–8 处适当交叉，0 穿透无关图标 / 名称卡片、0 非法方向。 |
+| 同局域网内 4 台电脑互连共用串联干线（类似串联电路，每台电脑是一个灯泡） | 新增 `buildLanSeriesRoutes()`：在 `straightRouteAll()` 中按分区（`zone`）收集 `pc / laptop / mobile / client` 类型节点，要求至少 2 台且组内存在电脑—电脑链路；按参与互连的电脑坐标判断水平 / 垂直主轴，取垂直轴坐标中位数作为干线 rail（所有成员偏离 ≤36px 才启用），干线可穿过成员电脑图标（把电脑当作串联在干线上的「灯泡」），但相邻成员之间的干线不得撞到同分区非电脑节点或名称卡片；组内每条电脑—电脑互连链路从较左 / 较上成员的一侧锚点落到 rail，沿 rail 到对端锚点再竖直回到图标，全部共用同一条干线。实测 4 台电脑（PC-02 / PC-01 / 笔记本-01 / 移动终端-01）的 5 条互连链路（`l11`–`l15`）共用 `y=1059` 串联干线（rail y 离散度 0.00px），每条仅 1–2 个短折点、无各自绕远；线穿过中间电脑图标按串联设计允许（2 处，均为同组电脑成员）。 |
+| 路由快照与 Worker 同步 | `cyrilRouteNodeSnap()` 为节点快照新增 `pc` / `zone` 字段（`cyrilIsPcNode` / `cyrilZoneKeyOfNode` 取包含节点的最小面积分区），`cyrilRouteLayoutSig()` 布局签名纳入 `pc` 与 `zone` 字段，`cyrilPureRouteAll()` 节点对象同步；Worker 使用 `cyrilPureRouteAll.toString()` 注入，自动继承新逻辑与快照字段；`computeLinkGeom()` 单链路直连同样复用新快照。 |
+| 测试与回归 | 新增 `test_v1313_lan_series.py`：导入上述 12 节点 / 20 链路夹具，断言全部路径仅横 / 竖 / 45°、无曲线、0 穿透无关图标 / 名称卡片（同组电脑串联穿过按设计放行）、所有路径点均在节点包围盒 +70px 内（禁止全局外围大圈）、4 台电脑 5 条互连链路水平干线段共线（离散度 ≤0.6px）且长度 ≤1.12×欧氏距离、`router→camera ≤700px`、`router→NAS ≤950px`、`kali→printer ≤1200px`、交叉 ≤12；实测 `cross=8 / obs=2（均为串联干线穿过同组电脑）/ ownCard=0 / badDir=0`，`l9=902px / l10=622px / l20=1134px`，`routeWorkerMs≈677ms`。`test_v139_straight.py` 按新规则更新经典企业网络断言：由强制 0 交叉改为允许适当交叉（`cross ≤8`）且路径长度比 ≤1.7，实测经典企业网络 20 链路 `cross=6 / maxRatio=1.61 / obs=0 / ownCard=0 / badDir=0`，四侧 `top=13 / right=8 / bottom=8 / left=11`；总部园区 13 链路保持 `cross=0 / obs=0 / ownCard=0 / badDir=0`，四侧 `top=3 / right=9 / bottom=5 / left=9`。`test_v1311_direct.py`、`test_v1312_routing.py` 与其余全部脚本通过，全量回归 **25/25**。 |
+
+### v1.3.12 新增与修复
+
+| 需求 / 问题 | 实现 |
+|---|---|
+| 直线走线仍出现「明明能直接连却特意绕远路」 | 根因与修复：① `straightRouteAll()` 原先按链路长度从短到长布设，长链路先被短链路占用的 45° 直连挡住并因交叉罚分（95）放弃直连、改走侧面远路；现改为**先布设无遮挡直连候选**（`directFree`：原始评分 `obs=0` 且 `own=0`），再按**长链路优先**排序，让跨区长链路先拿到直连通道。② 单点向下多路扇出（路由器 → PC-02 / PC-01 / 笔记本 / 移动终端 / NAS）原先只有中心端口候选，后续链路被迫绕外侧；`buildCandidates()` 为底部 / 顶部出线新增 `±0.72` 平行车道候选（kind 4–11），支持先竖直出线再以 45° 或直角切入目标端口。③ 四侧出线方向偏好权重 `sideMis` 由 18 降为 4，不再为了「尽量从侧面出线」而逼出远路。④ 穿透无关图标 / 名称卡片、穿越自身卡片的罚分由 160 / 120 提高到 **6000 / 3000**，把「不穿透无关对象」设为硬约束，不再允许用「穿过一个图标」去交换「少一次交叉」；自身底部端口允许竖直穿过自身名称卡片后方（卡片遮挡）的规则保持不变。复现 03:10 截图的 12 链路扇出拓扑：`router→PC-02` 由左侧大绕路变为 `M 572.4 790.4 L 572.4 811.6 L 329.8 1054.2`（364px、2 段），`router→移动终端` 329px、`router→笔记本` 282px、`router→PC-01` 232px 均为短直连 / 单折；全部链路仍只走横 / 竖 / 45°。 |
+| 新增「域分区」，显示域名和 IP | 分区类型新增 `domain`「域分区」（紫色，默认 460×320，位于「运维 / 安全」之间，分区工具条新增「域 +」入口）；画布分区标题显示域名与 IP（如 `域名 corp.example.com　IP 10.10.60.5`，未填写显示「未填写」）；右侧分区详情顶部显示域名 / IP 卡片，并提供「域名」「IP 地址」输入框实时更新画布与回显；项目数据新增 `domain` / `ip` 字段并随刷新、导入导出持久化；评估报告「网络分区」表在存在域分区时自动增加「域名 / IP」列（HTML 与 Markdown 报告同步）。 |
+| 新增「域管理员」权限 | 权限级别新增 `domainadmin`「域管理员」（简称「域管」，橙色 `#f97316`，rank 5，位于本地管理员 `admin` 与 `root` 之间，`root` rank 相应调整为 6）；内置盾牌 + 钥匙图标，节点详情权限选择器、节点徽标、分区资产列表、OS 档案漏洞匹配排序均可使用，节点徽标显示「域管」并随项目持久化；`admin` 描述同步改为「本地管理员」。 |
+| 验证 | 新增 `test_v1312_routing.py`：导入 03:10 截图的 12 链路路由器扇出拓扑，断言 5 条扇出链路均短路径（`router→PC-02` 364px / 2 段、`router→PC-01` 232px / 1 段、`router→笔记本` 282px / 2 段、`router→移动终端` 329px / 2 段、`router→NAS` 绕终端墙 951px / 4 段），全部线段仅横 / 竖 / 45°。新增 `test_v1312_domain.py`（桌面 1440×900 + 移动 390×844）：验证域分区入口、域名 / IP 实时显示与检查器回显、报告「域名 / IP」列、刷新持久化，域管理员选项 / 节点徽标「域管」/ 橙色 / SVG 图标 / 刷新持久化，以及移动端无横向溢出。`test_v139_straight.py` 仍通过：总部园区 13 链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=5 / badDir=0`，四侧 `top=3 / right=9 / bottom=5 / left=9`；经典企业网络 20 链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=7 / badDir=0`，四侧 `top=11 / right=8 / bottom=7 / left=14`；`test_v1311_direct.py` 同列直连路径不变。`test_v12_full.py` 权限选项与图标唯一数同步更新为 8 个（新增 `domainadmin`）。 |
+
+### v1.3.11 修复与优化
+
+| 问题 | 修复 |
+|---|---|
+| 上下对齐节点明明可直连，却绕卡片走大弯 | 根因：直线模式底部出线原本为了避开节点自身名称卡片，先从图标底缘短竖降到图标/卡片间隙，再横移到卡片侧缘绕下去，最后还要横移回目标中线；即使上下节点在同一列，也会形成图中那样的「右侧竖线 + 底部左折」大弯。现改为：**链路层位于名称卡片下层，底部端口可从图标底缘竖直穿过自身名称卡片下方，在卡片下缘自然露出后继续直连**；只有「从自身底部锚点竖直向下 / 从下方竖直回到自身底部锚点」这一段允许穿过自身卡片，其余侧向绕行仍惩罚卡片穿越，无关节点与名称卡片穿透仍为 0。 |
+| 底部出线与底部候选同步简化 | `getNodePorts()` 的底部逃逸高度改为自身卡片下缘 `max(card.y1, cy + HALF) + 2.5`；`gridSolve()` 底部起终点与 `buildCandidates()` 的底部↔底部、外围底部、底→顶候选都改为在卡片下方直接走线，去掉原先沿卡片侧缘先横再竖再横回中线的多余折弯；新增「底→顶」上下对齐直连候选（仅 H/V）、45° 斜接候选以及正交通道候选。 |
+| 直连回归保护 | 新增 `test_v1311_direct.py`：复现「云节点-01 → 防火墙-01 → 路由器-01」同列纵排布局，断言两条直线模式的链路均只有两个端点、x 坐标一致、无中间折点、长度跨越卡片与间隙，路径为例如 `M 600.0 334.1 L 600.0 613.9`、`M 600.0 684.1 L 600.0 768.9`。直线专项测试 `test_v139_straight.py` 的自身卡片检查已改为忽略底部端点允许的竖直穿卡段，并分别统计 `ownCard`（不允许的穿卡）与 `ownDrop`（竖直穿自身卡片），总部园区/经典企业网络仍保持 `cross=0 / obs=0 / ownCard=0 / badDir=0` 且上下左右四侧均有出线（四侧计数更新为总部园区 `top=4 / right=11 / bottom=2 / left=9`、经典企业网络 `top=10 / right=11 / bottom=6 / left=13`）。 |
+
+### v1.3.10 新增能力
+
+| 需求 | 实现 |
+|---|---|
+| 优化直线走线：上下左右四侧都可以出线 | 直线路由网格端口由右/左/上扩展为**上 / 右 / 下 / 左四侧**：`getNodePorts()` 为每个节点新增底部端口（锚点贴着图标底缘，先短竖降到图标与名称卡片间隙，再横向绕过名称卡片侧缘接入自由竖向走廊），`gridSolve()` 增加底部端口起点/终点分支（终点可沿走廊上来后绕回图标底部锚点）；`buildCandidates()` 同步补充底部↔底部、外围底部、显式「底→顶」以及左右对侧「水平 + 45° 斜线」候选。三套模板实测四侧均有出线：总部园区 13 条链路四侧计数上 5 / 右 9 / 下 3 / 左 9（如 `防火墙 FW-01 → 核心路由器 CR-01`、`接入交换机 SW-A → 核心数据库 DB-01`、`接入交换机 SW-B → 分支办公终端组` 均由底部引出绕卡后接目标顶部）；经典企业网络 20 条链路上 10 / 右 11 / 下 7 / 左 12；电商双活 13 条链路上 10 / 右 7 / 下 3 / 左 6。 |
+| 方向偏好与观感约束 | 新增 `preferredSide(from,to)` 方向偏好（目标偏纵向时优先从底/顶出线，偏横向时优先从左右出线，接近 45° 不限）与 `boundarySide(n,p)` 边界方向匹配校验；非偏好侧在候选评分中附加 `sideMis × 18` 罚分，网格路由端口附加 `1.1 × base` 罚分；水平对侧链路使用显式斜线候选后，会先水平出线再以 45° 斜线切入对端侧锚点，避免出现先绕到外侧再折返的“二次回转”路径。 |
+| 几何与回归校验 | 三套模板直线模式均满足：所有线段仅为水平 / 垂直 / ±45°（`badDir=0`）、不含曲线命令、`cross=0`（无链路交叉）、`obs=0`（不穿透无关图标与名称卡片）、`ownCard=0`（不穿越自身名称卡片）；`test_v139_straight.py` 已扩展为逐端判定四侧出线并断言四侧计数全部 >0（含刷新后与经典企业网络模板），同时校验 `ownCard=0`。Worker full 后台路由仍启用，实测 `campus routeWorkerMs≈317ms`、`classic routeWorkerMs≈1018ms`（Chromium 软件渲染，存在波动，探针重测 campus 约 282ms / classic 893ms / ecommerce 234ms），拖拽、缓存签名、Worker 后台升级机制不变。 |
+
+### v1.3.9 新增能力
+
+| 需求 | 实现 |
+|---|---|
+| 删除「自动整理布局」功能 | 顶栏 `#autoLayoutBtn` 按钮、`autoLayout()` 布局入口、快捷键与相关 Toast 已全部移除；`js2b_perf.js` 中仅服务于自动整理的 JS 力导向内核 `perfLayoutForceJS / perfLayoutForce / perfApplyAllNodePositions` 一并删除，不再存在「自动整理」入口。 |
+| 新增「直线」走线模式（类似电路图） | 原自动整理按钮位置改为 `#straightModeBtn` 直线图标按钮（`aria-pressed` 表示开关，快捷键 `S`）；开启后把所有链路从贝塞尔曲线替换为折线，并立即重绘、保存到工作区与项目导出的 `ui.routeMode='straight'`（旧项目/旧存档缺省 `curve`）；刷新页面、切换模板后保持当前走线模式。再次点击或按 `S` 恢复曲线并 Toast「已恢复曲线走线」。 |
+| 直线只允许横 / 竖 / 45° 斜三个方向 | 直线路由 `straightRouteAll()` 的所有输出线段严格限定为水平、垂直、±45° 斜线（测试脚本逐段校验 `badDir=0`、路径中不含 `C/Q/S/T` 曲线命令）；折线端点仍锚定在图标真实轮廓（圆 / 白底圆角方形），标签与 `link-hit / link-base / link-flow` 共用同一条折线路径。 |
+| 尽量避免链路交叉（交叉作为保底） | 为直线模式实现自由走廊网格路由：基于节点图标/名称卡片包围盒加 7px 安全边距生成全画布横向/纵向走廊（外侧各 5 条 + 节点间隙自适应 1–6 条）；每个节点从上/下/左/右四侧各生成 3 个端口槽位并接入最近 3 条可行走廊；Dijkstra 状态含方向，对转向施加代价、对已布链路的交叉/重叠施加高额代价（交叉权重远高于绕行长度与转向），同时用精确线段-圆 / 圆角方形 / 矩形求交检测障碍，避免长线段穿图标或名称卡片；布线后做两轮拆线重布（长链路优先 + 正序各一轮）进一步消交叉。无法完全避开时仍允许交叉兜底，不会布不出线。 |
+| 性能与后台升级 | 直线模式沿用「主线程 fast 立即出图 + Web Worker full 后台升级 + 布局签名缓存」管线：fast 阶段用轻量候选保证首屏不卡，Worker full 返回后再用网格路由结果替换并校验签名/token；粒子动画通过 `linkGeomPointAt()` 按折线弧长取点，仍沿直线折点运动。网格路由仅在 `节点 ≤80 且链路 ≤100` 时启用；更密集图走直线轻量候选（不启用 O(n²) 网格），避免大图卡顿。 |
+| 测试 | 新增 `test_v139_straight.py`：断言自动整理按钮/`window.autoLayout` 已删除；切换直线后立即生效且 `full` 路由由 Worker 完成；精确几何校验直线/竖线/45° 方向、0 交叉、0 图标/卡片穿透；聚焦图标后流量粒子沿折线运动（最大偏离折线 <1.2px）；刷新后保持直线模式；切经典企业网络模板后仍保持直线并再次 0/0/0；关闭后恢复贝塞尔曲线。 |
+
+### v1.3.8 新增能力
+
+| 需求 | 实现 |
+|---|---|
+| 修改链路参数后立即刷新（不依赖失焦/重建） | 数值输入阶段改为**同步 `tick()`**：每次 `input`（每敲一个数字）立即重算仿真并刷新链路 `.hot` / 颜色 / 标签 / 检查器 / 告警 / 监控，不再依赖 `requestAnimationFrame` 或 `change`，Android WebView 软键盘弹出、仿真暂停时同样即时生效；失焦或回车时再提交规范化值。 |
+| 解释“改回 100 仍显示红色”的原因 | 检查器底部静态提示改为动态状态：实时对比「基准流量 / 链路带宽」与流量波动峰值（约 1.085×），显示当前带宽上限与最高利用率；例如「基准流量 100 Mbps 是链路带宽 10 Mbps 的 10.0 倍，实时吞吐被带宽上限限制为 10 Mbps，最高利用率 98.5%，所以仍会显示拥塞」，并给出恢复正常所需阈值（带宽 ≥ 160 Mbps 或基准流量 ≤ 6 Mbps）。 |
+| 一键匹配带宽 | 处于拥塞或高负载时提示内提供「一键匹配带宽（X Mbps）」按钮，按基准流量把链路带宽匹配到峰值利用率约 72% 以下（如 100 Mbps 流量 → 160 Mbps 带宽），点击即时恢复绿色；提示 DOM 做了签名缓存，定时 tick 或输入框失焦触发 `change` 不会替换按钮节点导致点击丢失。 |
+| 持久化修正 | `normalizeLink` 改用 `Number.isFinite` 保留显式 `0`（基准流量 0 重载后不再被改回 120）；时延下限统一为 0.2 ms。 |
+
+### v1.3.7 新增能力
+
+| 需求 | 实现 |
+|---|---|
+| 拖拽/长按引线起点稳定性（连带修复） | 节点单击聚焦由 `pointerdown` 延后到 `pointerup`（仅在未拖动、未进入长按引线时执行）：按下瞬间不再立即切 `.traffic-focus` 触发大范围流量特效重绘，避免经典企业网络 49% 缩放视图在软件渲染下聚焦重绘超过 420ms 长按阈值、把普通拖拽误判成长按引线导致节点拖不动（`routeDragCalls=0`）；同时拖动其它节点不再误切聚焦，单击聚焦、再点展开详情栏的交互保持不变。 |
+| 修复链路流量从 10000 改回 100 后仍显示堵塞变红 | 根因：`handleLinkFieldInput` 对「链路带宽 / 基准流量 / 基准时延」只在 `change`（失焦或回车）时才执行 `primeHistory(); tick()`，`input` 输入阶段只修改 `link` 对象而不刷新仿真与 DOM；因此输入过程中（移动端键盘未收起、点击画布导致检查器先被销毁、或改回与聚焦时相同的原值导致浏览器不派发 `change`）会残留高利用率时的红色 `hot` 类、99% 标签、拥塞告警与检查器状态，最长要等 1.2s 的定时 `tick()`，仿真暂停时则一直残留。现改为：`input` 阶段经 `requestAnimationFrame` 合并后立即 `tick()` 重算仿真并同步链路 `.hot` / 颜色 / 标签 / 检查器 / 告警；`change` 阶段取消失焦前挂起的刷新并提交规范化值，输入过程中实时生效。补充说明：若链路自身「链路带宽」仅 100 Mbps（如电商双活模板的运维 SSH 链路），把基准流量设为 100 Mbps 仍约 99% 满载，会且应显示拥塞；将带宽改回 1000 Mbps 或把流量降到 86 Mbps 以下即恢复。 |
 
 ### v1.3.6 新增能力
 
@@ -114,7 +175,7 @@ CyrilInfo 是一款**完全离线**的 Android 网络拓扑工作台：在无限
 
 | 需求 | 实现 |
 |---|---|
-| 绘制网络拓扑图 | 无限画布（4000×3000 世界坐标），支持鼠标/触屏拖拽、双指缩放、平移、连线模式、删除链路/节点、自动整理布局（力导向）、适应画布（含分区范围）、缩放按钮；内置 4 种起点：总部园区 · 核心业务网（13 节点）、电商双活数据中心（11 节点）、经典企业网络 · 白底图示（18 节点 / 6 分区 / 20 链路，贴近白底经典拓扑与内外网分区参考图）、空白画布（0 节点）。 |
+| 绘制网络拓扑图 | 无限画布（4000×3000 世界坐标），支持鼠标/触屏拖拽、双指缩放、平移、连线模式、删除链路/节点、曲线/直线走线切换（直线模式仅横/竖/45° 斜线并尽量不交叉）、适应画布（含分区范围）、缩放按钮；内置 4 种起点：总部园区 · 核心业务网（13 节点）、电商双活数据中心（11 节点）、经典企业网络 · 白底图示（18 节点 / 6 分区 / 20 链路，贴近白底经典拓扑与内外网分区参考图）、空白画布（0 节点）。 |
 | 每个图标都可拖拽 | 内置 **39 类**拓扑图标：路由器、出口网关、交换机、无线 AP、负载均衡、防火墙、WAF 防护、入侵检测、应用服务器、虚拟化平台、容器集群（K8s / Docker）、数据库、存储阵列（NAS / SAN / 对象存储）、台式 PC、笔记本电脑、手机/平板、办公终端组、云/互联网，以及 v1.3.5 新增的 VPN 网关、API 网关、DNS 服务器、蜜罐、堡垒机、漏洞扫描、日志审计、邮件服务器、域控 AD、缓存服务、消息队列、备份服务器、网络打印机、IoT 终端、网络摄像头、CDN 节点；每类有「暗色线框」与「白底图示」两套 SVG（白底含 LED、信号扇区、脉冲、防火墙火焰、扫描、旋转等动效），画布节点整体可自由拖拽，链路与粒子实时跟随。 |
 | 动态查看流量 | 应用内**流量仿真引擎**：平稳运行 / 业务高峰 / DDoS 攻击模拟 / 链路故障模拟 4 种场景；链路上有按吞吐量变化的脉冲粒子流，链路标签实时显示吞吐/利用率/时延/丢包，顶部 KPI 条汇总全网指标，右侧实时监控展示近 60 秒吞吐波形、入站/出站估算、热点链路 TOP5 与实时告警，选中节点可看流量趋势与相邻链路；可暂停/恢复仿真。 |
 | 自定义图标 | 支持上传 SVG / PNG / JPG / WebP / GIF（≤1.5 MB），自定义名称、分类与主色，5 种动态效果（脉冲 / 涟漪 / 扫描 / 浮动 / 旋转）或无动效；保存后进入左侧图标库「自定义」分类，点击或拖到画布即可创建自定义节点；删除自定义图标时，已放置节点自动保留外观快照（`customSnapshot`）。 |
@@ -195,24 +256,27 @@ CyrilInfo/
 │   └── engine/                   # Cargo.toml、src/lib.rs、cyril_engine.wasm（不含 target/）
 ├── android/
 │   ├── AndroidManifest.xml
-│   ├── build.sh                  # 手工 aapt2 / javac / d8 / zipalign / apksigner 构建脚本（默认 versionCode 10 / 1.3.6）
+│   ├── build.sh                  # 手工 aapt2 / javac / d8 / zipalign / apksigner 构建脚本（默认 versionCode 17 / 1.3.13）
 │   ├── assets/index.html         # 已拼装的单文件前端（与最终预览页 SHA-256 一致）
 │   ├── java/com/cyril/info/MainActivity.java
 │   ├── res/                      # 主题、颜色、字符串、自适应图标（矢量）
-│   └── signing/                  # 本地开发签名目录（已 .gitignore，不随仓库分发）
+│   └── signing/cyrilinfo-release.jks
 └── tests/                        # Playwright 浏览器回归脚本 + 测试夹具
     ├── test_flow1.py             # 节点/流量标签/PoC 上传/报告/导出自定义图标/拖拽
-    ├── test_flow2.py             # 暂停/四种模式/自动整理/持久连线模式/链路编辑/删除/模板/导入导出/重载持久化
+    ├── test_flow2.py             # 暂停/四种模式/直线走线切换/持久连线模式/链路编辑/删除/模板/导入导出/重载持久化
     ├── test_flow3.py             # 原生桥 stub/浏览器打印回退/项目含自定义图标与 PoC 导入恢复
     ├── test_mobile.py            # 390×844 移动端布局、抽屉、返回键、报告预览
     ├── test_v11_smoke.py         # 经典白底模板/OS 匹配/分区增删改/空白画布/持久化/移动端（图标库 39 类）
     ├── test_v11_full.py          # 风格切换/OS 与权限联动/漏洞加入/报告分区与来源/导入导出/移动端空白画布
     ├── test_v12_full.py          # 白色主题与持久化/7 权限图标/54 项 OS 下拉与 47 条 KB/分区按压不展开而轻点才展开/移动端
     ├── test_v13_links.py         # 长按拖拽引出线（鼠标/触摸）、持久连线模式、连完不弹详情、Esc/返回两级取消
-    ├── test_v13_dense.py         # 160 节点/294 链路密集挂载、变体位图 160/160、WASM 自动布局、视口裁剪、局部 patch、增量连线
+    ├── test_v13_dense.py         # 160 节点/294 链路密集挂载、变体位图 160/160、自动整理入口已移除/直线入口存在、视口裁剪、局部 patch、增量连线
     ├── test_v13_icons.py         # 39 类图标库、K8s/Docker/NAS/SAN/对象存储 meta 推断、官方品牌路径、OS 切换联动图标
     ├── test_v135_icons_routes.py # 16 个新图标两套风格渲染/添加、三套模板走线避障/共享端点/标签重叠/端点轮廓
     ├── test_v136_routes_perf.py  # 四侧出线/低弯曲度/避障、路由缓存命中、拖拽轻量路由与松手 full 补齐、启动预渲染完成/无挂起
+    ├── test_v137_traffic_edit.py # 链路带宽/基准流量输入即时刷新、10000→100 不残留 hot/拥塞告警、暂停与移动端验证
+    ├── test_v138_bandwidth_limit.py # 输入同步刷新、带宽 10/基准 1000→100 仍受带宽限制的说明、一键匹配带宽、基准流量 0 重载持久化（桌面+移动）
+    ├── test_v139_straight.py     # 自动整理删除/直线模式横竖45°/0交叉0穿越/粒子沿折线/持久化与模板保持/关闭恢复曲线
     ├── test_v13_unbounded.py     # 负世界坐标节点/分区/链路、连续无边界平移、远景落点新增节点、节点拖出原有限制
     ├── bench_view.py             # 390×844 经典模板 90 步拖画布帧率基准
     ├── bench_dense.py            # 160 节点/294 链路密集夹具平移帧率基准（桌面 1440×900 / 移动 390×844）
@@ -233,10 +297,10 @@ cp CyrilInfo.html ../android/assets/index.html
 依赖：JDK 11+、Android SDK（Platform `android-34`、Build-Tools `34.0.0`，含 `aapt2`、`d8`、`zipalign`、`apksigner`）、`zip`、`keytool`。
 
 ```bash
-export ANDROID_SDK_ROOT=/path/to/android-sdk     # 默认 $HOME/android-sdk
+export ANDROID_SDK_ROOT=/path/to/android-sdk     # 默认 /home/user/android-sdk
 export JAVA_HOME=/path/to/jdk-17                 # 若 javac 不在 PATH，脚本会尝试常见 JDK 路径
 cd android
-./build.sh                                       # 默认 versionCode 10 / versionName 1.3.6，输出 ../CyrilInfo.apk
+./build.sh                                       # 默认 versionCode 17 / versionName 1.3.13，输出 ../CyrilInfo.apk
 ```
 
 脚本步骤：`aapt2 compile` 资源 → `aapt2 link`（Manifest + 资源 + `-A assets`，写入版本号）→ `javac`（`-source 8 -target 8`，bootclasspath 为 `android-34/android.jar`）→ `d8 --release --min-api 26` → 将 `classes.dex` 加入 APK → `zipalign -p 4` → `apksigner sign`（v2 + v3）→ `apksigner verify`。
@@ -253,7 +317,8 @@ cd tests
 CYRILINFO_URL=http://127.0.0.1:8866/CyrilInfo.html CHROMIUM_PATH=/usr/local/bin/chromium python3 test_v13_links.py
 # 其余 test_flow2.py / test_flow3.py / test_mobile.py / test_v11_smoke.py / test_v11_full.py / test_v12_full.py /
 # test_v13_dense.py / test_v13_icons.py / test_v13_unbounded.py / test_v133_align.py / test_v134_draft_align.py /
-# test_v134_focus_traffic.py / test_v135_icons_routes.py / test_v136_routes_perf.py / bench_view.py 同理（需要 Python playwright）
+# test_v134_focus_traffic.py / test_v135_icons_routes.py / test_v136_routes_perf.py / test_v137_traffic_edit.py /
+# test_v138_bandwidth_limit.py / test_v139_straight.py / bench_view.py 同理（需要 Python playwright）
 # 密集桌面基准：python3 bench_dense.py；移动基准：BENCH_MOBILE=1 BENCH_WIDTH=390 BENCH_HEIGHT=844 python3 bench_dense.py
 ```
 
@@ -261,7 +326,7 @@ CYRILINFO_URL=http://127.0.0.1:8866/CyrilInfo.html CHROMIUM_PATH=/usr/local/bin/
 
 ## 8. 验证情况（如实说明）
 
-已在构建环境（Linux x86_64、Chromium 146、Node v22.24.0、Python Playwright）对各版本最终拼装页与 APK 完成以下自动化回归（最新为 v1.3.6，见下文「v1.3.6 验证」与「APK 静态校验（v1.3.6）」），全部通过且无 console / page error：
+已在构建环境（Linux x86_64、Chromium 146、Node v22.24.0、Python Playwright）对各版本最终拼装页与 APK 完成以下自动化回归（最新为 v1.3.12，见下文「v1.3.12 验证」；历史版本验证记录保留在下方），全部通过且无 console / page error：
 
 - **v1.3.2 增量回归（最终拼装页全部通过，无 console / page error）**：
   - 新增 `test_v13_anchor.py`：逐一解析画布上每条链路 SVG 路径的起止点，与最近节点图标壳的真实轮廓求差（线框圆 r36 / 白底圆角方形 72×72 r18）。总部园区深色模板 13 条链路 26 个端点差值 `-0.97 .. -0.86 px`；白底经典模板 18 节点 20 条链路 40 个端点 `-0.96 .. -0.85 px`；放大到 100% 复测同样 `-0.96 .. -0.85 px`——全部贴合在图标外沿（向内藏 0.85–0.97px），无一停在名称卡片或留出缝隙。桌面 / 移动端截图人工核对：核心交换机、核心虚拟化、堡垒机等向下的线都从图标侧缘绕开名称卡片并接回目标图标。
@@ -295,12 +360,46 @@ CYRILINFO_URL=http://127.0.0.1:8866/CyrilInfo.html CHROMIUM_PATH=/usr/local/bin/
   - 顺带修复：`test_v133_align.py` 在白底经典模板新建链路时发现回退裁切仍按内切圆 35.1px 计算、圆角对角方向端点缩进 2.69px（阈值 2.6px）；将 `nodeObstacleFor` / `pointInNodeObstacle` 对白底经典节点改为向内收 0.9px 的圆角方形（直边 35.1px、圆角半径 17.1px）后，`test_v133_align.py` 全部通过（桌面/移动端深色与白底经典端点误差约 -1.47 .. -0.87 px）。
 - **APK 静态校验（v1.3.5）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 9、versionName 1.3.5、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.4 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `89a461ee1be298d0b105b5fe16c3abc241ae918119b314993ea93e25f3936e2a`，814,341 字节）；APK 250,489 字节，SHA-256 `14850e94057973d8537ba1e13dcafcb807cbfbf7c279c6ca3d5f1fd006dc8437`。
 - **v1.3.6 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
-  - 新增 `test_v136_routes_perf.py`：启动后 119 个基础预渲染键全部完成（`iconsPre=119 / iconCacheCount=119 / iconPending=0`，本环境 Chromium 146 Worker 不支持 `createImageBitmap(SVG Blob)`，`iconFailures=4` 后自动切主线程预渲染）；三套模板走线指标：总部园区 13 节点/13 链路 `sides=[3,10,3,10]`、`maxBend=22.9`、`avgBend=12.96`，经典企业网络 18 节点/20 链路 `sides=[10,10,9,11]`、`maxBend=104`、`avgBend=26.47`，电商双活 11 节点/13 链路 `sides=[3,10,3,10]`、`maxBend=21.3`、`avgBend=13.94`；三模板 `obstacleHits=0 / shared=0/0 / labelOv=0 / midOv=0`；Worker 后台完整路由 `routeQuality='full'`、`routeLastMode='worker-full'`、`routeWorkerRuns>=1`；切工具 link→select 后 `routeComputes` 不变、`routeCacheHits` +1 且保持 full；拖拽 35 步 `routeDragAvgMs=5.85`（campus）/ `6.04`（classic），松手后 Worker `routeWorkerRuns` +1，每条链路 hit / base / flow 三条路径完全一致。
+  - 新增 `test_v136_routes_perf.py`：启动后 119 个基础预渲染键全部完成（`iconsPre=119 / iconCacheCount=119 / iconPending=0`，本环境 Chromium 146 Worker 不支持 `createImageBitmap(SVG Blob)`，`iconFailures=4` 后自动切主线程预渲染）；三套模板走线指标：总部园区 13 节点/13 链路 `sides=[3,10,3,10]`、`maxBend=22.9`、`avgBend=12.96`，经典企业网络 18 节点/20 链路 `sides=[10,10,9,11]`、`maxBend=104`、`avgBend=26.47`，电商双活 11 节点/13 链路 `sides=[3,10,3,10]`、`maxBend=21.3`、`avgBend=13.94`；三模板 `obstacleHits=0 / shared=0/0 / labelOv=0 / midOv=0`；Worker 后台完整路由 `routeQuality='full'`、`routeLastMode='worker-full'`、`routeWorkerRuns>=1`；切工具 link→select 后 `routeComputes` 不变、`routeCacheHits` +1 且保持 full；拖拽 35 步 `routeDragAvgMs=6.63`（campus）/ `6.24`（classic），松手后 Worker `routeWorkerRuns` +1，每条链路 hit / base / flow 三条路径完全一致。
   - 全量回归（18 个脚本）：`test_flow1`、`test_flow2`、`test_flow3`、`test_mobile`、`test_ui`、`test_v11_smoke`、`test_v11_full`、`test_v12_full`、`test_v13_anchor`、`test_v13_icons`、`test_v13_links`、`test_v13_unbounded`、`test_v13_dense`（160 节点 / 294 链路，启动预渲染 119 键完成，变体位图 160/160）、`test_v133_align`、`test_v134_draft_align`、`test_v134_focus_traffic`、`test_v135_icons_routes`、`test_v136_routes_perf` 全部通过，无 console / page error。
   - 顺带修复：`test_v133_align.py` / `test_v134_draft_align.py` 在本环境暴露出 `style.css` 的 `.node:hover .node-orb{transform:translateY(-2px)}`（含经典与连线模式放大 1.05 规则）会让悬停时图标 CSS 盒偏离路由锚点 2px（端点 gap -2.90px，旧 v1.3.5 备份页同样复现）；已移除三处 hover `transform`，仅保留边框/阴影反馈，两项对齐回归重跑通过（端点误差回到约 -0.99 ~ -0.90 px）。
   - 实测环境说明：本环境无 GPU（软件渲染），白底经典模板 headless 页面 idle 帧本身约 35–43 ms，拖拽帧约 46–50 ms 接近渲染下限；`test_v136` campus 拖拽 `avgFrameMs=23.46`、classic `avgFrameMs=50.77`，路由层本身每帧约 6 ms；真机表现需以 Android WebView 为准。
 - **APK 静态校验（v1.3.6）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 10、versionName 1.3.6、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.5 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `ade245432f73dcd3e4f511f4d1c7d2c93c114d71f04c237ad3f9998b27a3906a`，852,348 字节）；APK 258,681 字节，SHA-256 `4746e1233555b243bdd3f5efc6eced7759fe1331c3c674c33b610f4444c23a19`。
-**未在本环境执行的验证（限制）**：本构建机没有 Android 设备/模拟器（`adb devices` 为空、无 system image），因此 **APK v1.3.6 未在真实 Android 系统上做端上启动、四侧出线低弯曲路由、拖拽重算、Worker 后台路由与预渲染提速的 WebView 实机回归**（v1.3.5 / v1.3.4 / v1.3.3 / v1.3.2 同样未做真机回归）。Android WebView 在 `file://` 资产下是否允许 Blob Worker 尚未在真机验证，代码内置了 Worker 创建失败时回退主线程分片挂载的路径，功能不依赖 Worker；性能数字来自 Chromium 桌面模拟 / 软件渲染，真机 WebView 会因 SoC 与系统 WebView 版本不同而存在差异。
+- **v1.3.8 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
+  - 新增 `test_v138_bandwidth_limit.py`（桌面 1440×900 + 移动 390×844）：复现截图配置「链路带宽 10 Mbps / 基准流量 1000 Mbps」→ 实时吞吐被带宽上限限制在 9.85 Mbps（显示 10 Mbps），利用率 98.5%，检查器显示「链路拥塞」，动态提示明确写出「当前基准流量 1000 Mbps 是链路带宽 10 Mbps 的 100.0 倍…」并推荐带宽 1510 Mbps；同一焦点改回基准流量 100 Mbps（不失焦）→ 仍在 98.5% 红色拥塞，但数值、99% 标签、告警和提示立即刷新为「100 Mbps 是 10 Mbps 的 10.0 倍…带宽 ≥ 160 Mbps 或基准流量 ≤ 6 Mbps」；在同一 JS 同步任务内派发 `input`（不等待 rAF/定时器）把基准流量 100 → 10000 → 6 → 100，分别同步得到拥塞 / 正常 / 拥塞，证明不依赖失焦、键盘收起或 rAF；点击「一键匹配带宽（160 Mbps）」后链路带宽即时变为 160 Mbps、状态「正常」、利用率约 63%、链路标签与提示同步更新；继续把基准流量改成 10000、带宽改成 20000 也即时刷新；基准流量设为 0 后重载页面仍保持 0（不再被 `normalizeLink` 改回 120）。
+  - 全量回归（20 个脚本）：`test_flow1`、`test_flow2`、`test_flow3`、`test_mobile`、`test_ui`、`test_v11_smoke`、`test_v11_full`、`test_v12_full`、`test_v13_anchor`、`test_v13_icons`、`test_v13_links`、`test_v13_unbounded`、`test_v13_dense`、`test_v133_align`、`test_v134_draft_align`、`test_v134_focus_traffic`、`test_v135_icons_routes`、`test_v136_routes_perf`、`test_v137_traffic_edit`、`test_v138_bandwidth_limit` 全部通过，无 console / page error。
+- **APK 静态校验（v1.3.9）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 13、versionName 1.3.9、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.8 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `300188418d416b6846c4788f848b8704380784caae68184c290361f0b916a016`，893,619 字节）；APK 270,969 字节，SHA-256 `f56ea4fabc9e7f7035a929296416a7da516783a59c49a3de21d18c574a265333`。
+- **v1.3.9 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
+  - 新增 `test_v139_straight.py`：自动整理按钮与 `window.autoLayout` 已删除；默认曲线首条链路含 `C` 贝塞尔命令；点击 `#straightModeBtn` 后 `aria-pressed=true`、Toast 含「直线走线」、主线程 fast 结果不含 `C`；等待 Worker full 完成（`routeQuality='full'`、`routeLastMode='worker-full'`、`routeWorkerRuns=2`、campus `routeWorkerMs≈214ms`）；精确几何校验总部园区 13 条链路 `cross=0 / obs=0 / badDir=0 / curvePaths=[]`；聚焦节点后关联链路 `traffic-live` 且 4 个粒子沿折线运动（最大偏离折线 0.000px）；刷新后仍保持直线模式并重新完成 full 路由（`cross=0 / obs=0 / badDir=0`）；切换经典企业网络模板仍保持直线，20 条链路 `cross=0 / obs=0 / badDir=0 / curvePaths=[]`（Worker full 约 842ms；另用只读探针测得 campus/classic/ecommerce 三模板均为 0/0/0，20 个标签无重叠）；关闭直线后按钮 `aria-pressed=false`、Toast「已恢复曲线走线」、首条链路恢复 `C` 曲线。
+  - 全量回归（21 个脚本）：`test_flow1`、`test_flow2`（自动整理断言改为直线走线开关/恢复曲线）、`test_flow3`、`test_mobile`、`test_ui`、`test_v11_smoke`、`test_v11_full`、`test_v12_full`、`test_v13_anchor`、`test_v13_icons`、`test_v13_links`、`test_v13_unbounded`、`test_v13_dense`（160 节点/294 链路；断言 `#autoLayoutBtn` 不存在、`window.autoLayout` 未定义、`#straightModeBtn` 存在且默认关闭，不再触发自动布局）、`test_v133_align`、`test_v134_draft_align`、`test_v134_focus_traffic`、`test_v135_icons_routes`、`test_v136_routes_perf`、`test_v137_traffic_edit`、`test_v138_bandwidth_limit`、`test_v139_straight` 全部 rc=0，无 console / page error。
+- **APK 静态校验（v1.3.8）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 12、versionName 1.3.8、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.7 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `ec5ed69627871ca54e4c65620d98ebac4a31ab44de68e352a76468ce1a14c13e`，857,227 字节）；APK 262,777 字节，SHA-256 `92eb37b4899f1258e8e5f78a31a3885e3b35ade03a3820845eb710aeff063ddf`。
+- **v1.3.7 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
+  - 新增 `test_v137_traffic_edit.py`：桌面 1440×900 与移动端 390×844 均先选中「互联网入口」链路（基准流量 430 Mbps / 带宽 1000 Mbps），**暂停流量仿真**排除 1.2s 定时刷新干扰；聚焦「基准流量」输入框不失焦输入 `10000`（不触发 `change`），160ms 内链路即变为 `.hot`、颜色 `rgb(251, 113, 133)`、检查器显示「链路拥塞」且利用率 ≥95%，清空选中后实时监控告警出现「拥塞」；同一焦点内直接改回 `100`，160ms 内 `.hot` 移除、检查器恢复「正常」、利用率降到 8%–13%、告警列表不再含「拥塞」；同一焦点内 `430 → 10000 → 430`（浏览器不派发 `change`）同样即时恢复；「链路带宽」10000 → 100（基准 100 Mbps 时利用率 94% 左右，真实拥塞）→ 1000 也能即时切换并恢复。
+  - 全量回归（19 个脚本）：`test_flow1`、`test_flow2`、`test_flow3`、`test_mobile`、`test_ui`、`test_v11_smoke`、`test_v11_full`、`test_v12_full`、`test_v13_anchor`、`test_v13_icons`、`test_v13_links`、`test_v13_unbounded`、`test_v13_dense`、`test_v133_align`、`test_v134_draft_align`、`test_v134_focus_traffic`、`test_v135_icons_routes`、`test_v136_routes_perf`、`test_v137_traffic_edit` 全部通过，无 console / page error。
+  - 本次还连带修复：节点单击聚焦由 `pointerdown` 延后到 `pointerup`（未拖动/未长按引线时），避免经典企业网络 49% 缩放视图按下即触发 `.traffic-focus` 重绘导致拖拽被误判为长按引线（`routeDragCalls=0`）；`test_v136_routes_perf.py` 经典企业网络拖拽 `routeDragCalls=35 / routeDragAvgMs=6.24` 通过。
+- **APK 静态校验（v1.3.7）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 11、versionName 1.3.7、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.6 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `6d83e59cf69fa7ac893b636804d907d107798a669113e9a5519c6c72d5978a5e`，853,454 字节）；APK 258,681 字节，SHA-256 `03a3f7115361ef8aca29b1238e7cb743907a15ad263f983efc24af081b5ed246`。
+- **v1.3.10 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
+  - 扩展 `test_v139_straight.py`：逐端判定端点所属方向，断言总部园区与经典企业网络的直线模式四侧出线计数均 >0，且 `ownCard=0`（不穿越自身名称卡片）。实测总部园区 13 条链路：四侧计数 `top=5 / right=9 / bottom=3 / left=9`，`cross=0 / obs=0 / ownCard=0 / badDir=0`，`curvePaths=[]`，粒子沿折线最大偏离 0.061px；刷新后保持直线并再次 `0 / 0 / 0 / 0`，四侧计数同为 `5 / 9 / 3 / 9`；`routeWorkerRuns=2`、`routeWorkerMs≈304ms`。经典企业网络 20 条链路：四侧计数 `top=10 / right=11 / bottom=7 / left=12`，`cross=0 / obs=0 / ownCard=0 / badDir=0`，`curvePaths=[]`，`routeWorkerMs≈1212ms`。另用只读探针复测电商双活 13 条链路：四侧计数 `top=10 / right=7 / bottom=3 / left=6`，`cross=0 / obs=0 / ownCard=0 / badDir=0`，`routeWorkerMs≈234ms`；三套模板均覆盖上 / 下 / 左 / 右四侧出线。
+  - 全量回归（21 个脚本）：`test_flow1`、`test_flow2`、`test_flow3`、`test_mobile`、`test_ui`、`test_v11_smoke`、`test_v11_full`、`test_v12_full`、`test_v13_anchor`、`test_v13_icons`、`test_v13_links`、`test_v13_unbounded`、`test_v13_dense`、`test_v133_align`、`test_v134_draft_align`、`test_v134_focus_traffic`、`test_v135_icons_routes`、`test_v136_routes_perf`、`test_v137_traffic_edit`、`test_v138_bandwidth_limit`、`test_v139_straight` 全部通过，无 console / page error。其中测试脚本自身两处旧硬编码问题一并修正（`test_flow2.py` 的 `.first()` 漏调用括号、`test_flow3.py` 打印作业日期硬编码 `20261226` 改为 8 位日期正则），不涉及应用逻辑。
+- **APK 静态校验（v1.3.10）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 14、versionName 1.3.10、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.9 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `31df86c58d881623e9c5109db69248a669a3a3289c7f4e8a17cf7bf15f26742f`，901,354 字节）；APK 270,969 字节，SHA-256 `eefd9be9d15dc07f2fcb9b13e25800bedf70e55585bea1ecbd99954d12214eaa`。
+- **v1.3.11 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
+  - 新增 `test_v1311_direct.py`：导入复现用户截图布局的三节点项目（云节点-01 → 防火墙-01 → 路由器-01 同列上下对齐），直线模式 Worker full 后两条链路路径分别为 `M 600.0 334.1 L 600.0 613.9`、`M 600.0 684.1 L 600.0 768.9`，均只有两个端点、x 坐标一致、无中间折点，直接竖直连到目标图标，不再绕名称卡片走弯；`routeWorkerRuns=2`、`routeWorkerMs≈63ms`。
+  - 扩展 `test_v139_straight.py`：区分「不允许的自身卡片穿越 `ownCard`」与「底部锚点允许的竖直穿自身卡片 `ownDrop`」。实测总部园区 13 条链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=2 / badDir=0`，四侧计数 `top=4 / right=11 / bottom=2 / left=9`，`routeWorkerMs≈241ms`；经典企业网络 20 条链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=6 / badDir=0`，四侧计数 `top=10 / right=11 / bottom=6 / left=13`，`routeWorkerMs≈787ms`；刷新后保持直线模式与相同四侧计数，粒子沿折线最大偏离约 0.06px；只读探针复测电商双活 13 条链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=3 / badDir=0`，四侧计数 `top=10 / right=7 / bottom=3 / left=6`。
+  - 全量回归（22 个脚本）：`test_flow1`、`test_flow2`、`test_flow3`、`test_mobile`、`test_ui`、`test_v11_smoke`、`test_v11_full`、`test_v12_full`、`test_v13_anchor`、`test_v13_icons`、`test_v13_links`、`test_v13_unbounded`、`test_v13_dense`、`test_v133_align`、`test_v134_draft_align`、`test_v134_focus_traffic`、`test_v135_icons_routes`、`test_v136_routes_perf`、`test_v137_traffic_edit`、`test_v138_bandwidth_limit`、`test_v139_straight`、`test_v1311_direct` 全部通过，无 console / page error。
+- **APK 静态校验（v1.3.11）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 15、versionName 1.3.11、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.10 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `0671b0267edba5158a321952cb7c989e2cf76b9e60ce9c92cedb3725e7d370cd`，901,901 字节）；APK 275,065 字节，SHA-256 `81f7b4fb6c52d550cd3d98a3b3f0db0ab8d37d4ef61a7c4e2ad662ebd49de4be`。
+- **v1.3.12 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
+  - 新增 `test_v1312_routing.py`：导入复现用户 03:10 截图的 11 节点 / 12 链路扇出拓扑（路由器向下连接 PC-02、PC-01、笔记本-01、移动终端-01、NAS 存储-01），直线模式 Worker full 后 5 条扇出链路均为短路径：`router→PC-02` 364px / 2 段（`M 572.4 790.4 L 572.4 811.6 L 329.8 1054.2`，由旧版左侧大绕路恢复为直连斜段）、`router→PC-01` 232px / 1 段、`router→笔记本` 282px / 2 段、`router→移动终端` 329px / 2 段、`router→NAS` 951px / 4 段（绕过下方一排终端卡片）；全部线段仅横 / 竖 / 45°，`routeWorkerRuns=3`、`routeWorkerMs≈174ms`。
+  - 新增 `test_v1312_domain.py`（桌面 1440×900 + 移动 390×844）：域分区入口「域 +」与类型「域分区」存在；创建后右侧出现「域名 / IP 地址」输入框，输入 `corp.example.com` / `10.10.60.5` 后画布分区标题 `.zd-name/.zd-ip`、检查器回显与空态计数同步更新且无溢出；报告「网络分区」表出现「域名 / IP」列并写入对应值；刷新后分区类型、域名、IP 与回显保持；经典企业网络选择「域管理员」后 `#npPriv` 包含 8 个权限选项、节点徽标 `域管` / `title=权限级别：域管理员` / `--bc:#f97316` / SVG 图标存在，刷新后仍保持；移动端 390×844 创建域分区并输入 `lab.example.com` / `10.20.30.40` 后检查器与画布显示正确、`scrollWidth=390` 无横向溢出。
+  - 更新 `test_v12_full.py`：权限选项列表新增 `domainadmin`（共 8 项），权限图标唯一签名断言同步为 8 个；全量回归（24 个脚本）：`test_flow1`、`test_flow2`、`test_flow3`、`test_mobile`、`test_ui`、`test_v11_smoke`、`test_v11_full`、`test_v12_full`、`test_v13_anchor`、`test_v13_icons`、`test_v13_links`、`test_v13_unbounded`、`test_v13_dense`、`test_v133_align`、`test_v134_draft_align`、`test_v134_focus_traffic`、`test_v135_icons_routes`、`test_v136_routes_perf`、`test_v137_traffic_edit`、`test_v138_bandwidth_limit`、`test_v139_straight`、`test_v1311_direct`、`test_v1312_domain`、`test_v1312_routing` 全部通过，无 console / page error。
+  - `test_v139_straight.py` 复测：总部园区 13 链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=5 / badDir=0`，四侧计数 `top=3 / right=9 / bottom=5 / left=9`，`routeWorkerMs≈256ms`；刷新后保持直线与相同四侧计数；经典企业网络 20 链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=7 / badDir=0`，四侧计数 `top=11 / right=8 / bottom=7 / left=14`，`routeWorkerMs≈1488ms`；粒子沿折线最大偏离 0.045px。
+  - `test_v1311_direct.py` 复测：同列直连两条链路仍为 `M 600.0 334.1 L 600.0 613.9`、`M 600.0 684.1 L 600.0 768.9`（只有两个端点、x 一致、无中间折点），`routeWorkerMs≈57ms`。
+- **APK 静态校验（v1.3.12）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 16、versionName 1.3.12、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.11 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `a2cce55325913c4e2ff79f611ea1ca1c2575f6f88398b0173015261dbf066f7f`，910,919 字节）；APK 275,065 字节，SHA-256 `6e024a7aa30162281db5821d52cfccfbcfb67c6aab80b0c6160de75f4fc7f2e6`。
+- **v1.3.13 验证（最终拼装页与 APK，全部通过，无 console / page error）**：
+  - 新增 `test_v1313_lan_series.py`：12 节点 / 20 链路用户截图布局，直线模式 Worker full：`cross=8`，`obs=2`（仅 `l14` 穿过同组 PC-01、`l15` 穿过同组笔记本-01，为串联干线「灯泡」设计放行），`ownCard=0`、`badDir=0`、`curvePaths=[]`；4 台电脑 5 条互连链路水平干线 `y=1059.0 / 1059.0 / 1059.0 / 1059.0 / 1059.0`（离散度 0.00px）；`l9 路由器→NAS` 902px（欧氏 627、1.44 倍）、`l10 路由器→摄像头` 622px（0.97 倍）、`l20 kali→打印机` 1134px（1.09 倍），所有路径点均在节点总包围盒 +70px 内；`routeWorkerRuns=2`、`routeWorkerMs≈677ms`。
+  - `test_v139_straight.py`：总部园区 13 链路 `cross=0 / obs=0 / ownCard=0 / ownDrop=5 / badDir=0`，四侧 `top=3 / right=9 / bottom=5 / left=9`，刷新后一致；经典企业网络 20 链路 `cross=6 / maxRatio=1.61 / obs=0 / ownCard=0 / ownDrop=8 / badDir=0`，四侧 `top=13 / right=8 / bottom=8 / left=11`，`routeWorkerMs≈1169ms`；粒子沿折线最大偏离约 0.06px。
+  - `test_v1311_direct.py`（同列直连 `M 600.0 334.1 L 600.0 613.9`、`M 600.0 684.1 L 600.0 768.9`）、`test_v1312_routing.py`、`test_v135_icons_routes.py`、`test_v136_routes_perf.py` 等全部通过；全量回归 25 个脚本（原 24 个 + 新增 `test_v1313_lan_series.py`）25/25 通过，无 console / page error。
+- **APK 静态校验（v1.3.13）**：`aapt2 dump badging` 显示 package `com.cyril.info`、versionCode 17、versionName 1.3.13、minSdk 26、targetSdk 34、label `CyrilInfo`、launchable-activity `com.cyril.info.MainActivity`，无任何 `uses-permission`；`zipalign -c -p 4` 通过；`apksigner verify` 通过 v2 + v3，证书 DN `CN=CyrilInfo, OU=CyrilInfo, O=CyrilInfo, L=Shenzhen, ST=Guangdong, C=CN`，证书 SHA-256 仍为 `cc2f96e4d4b73be0f6251754b6df93c2851c0e1d0c98c80e85175181758255dc`（与 v1.3.12 及更早版本相同，可直接覆盖升级）；`unzip -p CyrilInfo.apk assets/index.html | sha256sum` 与最终拼装页一致（SHA-256 `b2d1c53e05be824cb0aedda4212a9a7a4a164ad329c9622f6004d280cfa98fd9`，916,333 字节）；APK 279,161 字节，SHA-256 `57aee754cb06fc8c43395381fe2baae47cfe0b03a635114d36203f391a35bea3`。
+**未在本环境执行的验证（限制）**：本构建机没有 Android 设备/模拟器（`adb devices` 为空、无 system image），因此 **APK v1.3.13 未在真实 Android 系统上做端上启动、直线走线切换/持久化、横竖45°折线、上下左右四侧出线、上下对齐直连、避免远路/避交叉绕行、局域网电脑串联干线、域分区域名/IP 编辑与持久化、域管理员权限、粒子沿折线动画、拖拽重算与 Worker 后台路由的 WebView 实机回归**（v1.3.12 / v1.3.11 / v1.3.10 / v1.3.9 / v1.3.8 / v1.3.7 / v1.3.6 / v1.3.5 / v1.3.4 / v1.3.3 / v1.3.2 同样未做真机回归）。Android WebView 在 `file://` 资产下是否允许 Blob Worker 尚未在真机验证，代码内置了 Worker 创建失败时回退主线程分片挂载的路径，功能不依赖 Worker；性能数字来自 Chromium 桌面模拟 / 软件渲染，真机 WebView 会因 SoC 与系统 WebView 版本不同而存在差异。
 
 ---
 
@@ -315,12 +414,5 @@ CYRILINFO_URL=http://127.0.0.1:8866/CyrilInfo.html CHROMIUM_PATH=/usr/local/bin/
 - 图标中的品牌标识来自 Simple Icons（CC0-1.0），商标归各自权利人所有，仅用于标识对应系统 / 平台；Simple Icons 未收录的少数系统（如 Windows 7 旧版旗标、openEuler、UOS、银河麒麟）使用独立手绘徽标与版本角标，Windows Server 使用盾牌 + 官方 Windows 标志。
 - 无边界画布下节点 / 分区可放到任意正负坐标，适合自由延展，但不再有软件边界自动挡回；若不慎拖远可用「适应画布」找回全部内容。
 - 密集模式（≥48 节点）为性能考虑会使用精简节点/链路结构与 LOD，并在 0.56 / 0.62 等低缩放下隐藏标签与徽标；放大或减少节点后会恢复完整样式。
-- 新走线算法仅在「节点 ≤72 且链路 ≤140」时启用；更密集的图（如 160 节点 / 294 链路夹具）自动沿用 v1.3.4 的旧几何以保证挂载与拖拽性能。算法保证的是不穿越无关节点图标壳/名称卡片、枢纽端口不重叠、标签互不压盖，允许链路之间交叉；局部极端布局下可能选择跨度较大的弧形绕行，这是以可读性与避障为先的取舍。拖动非密集图的节点时，由于其他链路可能正绕过被拖节点，会全量重算链路几何。
+- 曲线走线完整算法仅在「节点 ≤72 且链路 ≤140」时启用；更密集的图（如 160 节点 / 294 链路夹具）自动沿用旧几何以保证挂载与拖拽性能。直线模式的自由走廊网格路由仅在 `节点 ≤80 且链路 ≤100` 时启用，更密集图使用轻量直线候选；直线模式自 v1.3.13 起采用「局部避让优先、大绕行让位交叉」策略：220px 内绕行正常参与避让，超出后按平方递增重罚，交叉只作温和代价；因此在用户 12 节点 / 20 链路空白画布与经典企业网络 20 链路中允许少量适当交叉（实测分别为 8 处 / 6 处，经典模板路径最大长度比 1.61），但仍禁止穿透无关图标 / 名称卡片与非法线段方向；总部园区 13 链路仍保持 0 交叉 0 穿透。同分区内多台电脑（pc / laptop / mobile / client）之间的互连链路会共用一条串联干线（干线穿过成员电脑图标，像串联电路中的灯泡），组内成员坐标偏差 >36px 或干线与同分区其他节点冲突时退回普通直线路由。极端密集或复杂布局下可能仍有交叉或较长路径。拖动非密集图的节点时，由于其他链路可能正绕过被拖节点，会全量重算链路几何。
 - Android 8/9 上文件保存到应用专属外部下载目录（`Android/data/com.cyril.info/files/Download/CyrilInfo/`），而非公共「下载」目录；Android 10+ 保存到公共「下载/CyrilInfo/」。
-
----
-
-## 10. 开源协议
-
-- 本项目代码采用 [MIT License](LICENSE) 开源，Copyright (c) 2026 Cyril-caibao。
-- 图标中的品牌标识来自 [Simple Icons](https://simpleicons.org/)（CC0-1.0），相关商标归各自权利人所有；详见上文「已知边界」。

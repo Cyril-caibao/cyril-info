@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = f'{ROOT}/shots'
 TMP = '/tmp/cyril_v12_export.json'
 
-PRIV_IDS = ['unknown', 'guest', 'user', 'service', 'admin', 'root', 'network']
+PRIV_IDS = ['unknown', 'guest', 'user', 'service', 'admin', 'domainadmin', 'root', 'network']
 OS_GROUPS = ['Windows 系统', 'Linux 系统', 'macOS 系统', '网关 / 路由系统', '安全网关 / 防火墙', '虚拟化平台', '容器平台', '移动终端']
 
 
@@ -121,8 +121,8 @@ async def main():
             if info['zoneIco']:
                 assert info['zoneIco'] == info['ico'], (pid, 'zone row icon mismatch')
             sigs[pid] = info['ico']
-        assert len(set(sigs.values())) == 7, f'privilege icons not unique: {len(set(sigs.values()))}'
-        print('7 privilege icon signatures unique:', [len(v) for v in sigs.values()])
+        assert len(set(sigs.values())) == len(PRIV_IDS), f'privilege icons not unique: {len(set(sigs.values()))}'
+        print(f'{len(PRIV_IDS)} privilege icon signatures unique:', [len(v) for v in sigs.values()])
 
         # zone node rows also render per-privilege icons (gateway = unknown, then restore admin)
         await page.select_option('#npPriv', 'unknown'); await page.wait_for_timeout(260)

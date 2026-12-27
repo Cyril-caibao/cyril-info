@@ -3,7 +3,7 @@
 # 依赖：rustup + wasm32-unknown-unknown 目标（rustup target add wasm32-unknown-unknown）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-export PATH="$HOME/.cargo/bin:$PATH"
+export PATH="/home/user/.cargo/bin:$PATH"
 cd "$ROOT/engine"
 cargo build --release --target wasm32-unknown-unknown
 cp target/wasm32-unknown-unknown/release/cyril_engine.wasm "$ROOT/engine/cyril_engine.wasm"
